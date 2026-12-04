@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0}</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="supabase-adapter.js"></script>
+</head>
+<body>
+<title>AI事業部 入金管理</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* Layout: sticky tab bar over a single working column; tables scroll inside their own frames. */
+:root{
+  --bg:#f0f5fb; --surface:#ffffff; --sunk:#eaf1fa; --ink:#1a2533; --muted:#5b6b80; --line:#d6e2f0;
+  --accent:#1f69c1; --accent-ink:#ffffff; --accent-soft:#e1edfb;
+  --good:#1f8a5a; --good-soft:#dff3e9; --warn:#a35f00; --warn-soft:#fdf1dc;
+  --bad:#c62f2f; --bad-soft:#fde5e5; --info:#5b4bb7; --info-soft:#ebe8fa;
+  --group:#4a9fdc; --bad-strong:#d23a32;
+  --font-body:"Noto Sans JP",system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;
+  --font-head:"Zen Kaku Gothic New","Noto Sans JP",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1520; --surface:#16202d; --sunk:#121a26; --ink:#e4ebf5; --muted:#97a6ba; --line:#263346;
+  --accent:#6ea8ec; --accent-ink:#0b1320; --accent-soft:#1a2d47;
+  --good:#6fd1a0; --good-soft:#163227; --warn:#e8ac55; --warn-soft:#3a2c15; --bad:#f28b8b; --bad-soft:#3d1d1f; --info:#b3a8f0; --info-soft:#262144;
+  --group:#2c6ea8; --bad-strong:#c8423b;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1520; --surface:#16202d; --sunk:#121a26; --ink:#e4ebf5; --muted:#97a6ba; --line:#263346;
+  --accent:#6ea8ec; --accent-ink:#0b1320; --accent-soft:#1a2d47;
+  --good:#6fd1a0; --good-soft:#163227; --warn:#e8ac55; --warn-soft:#3a2c15; --bad:#f28b8b; --bad-soft:#3d1d1f; --info:#b3a8f0; --info-soft:#262144;
+  --group:#2c6ea8; --bad-strong:#c8423b;
+  color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.6}
+*{box-sizing:border-box}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.layout{border-top:4px solid var(--accent)}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-top:4px solid var(--accent);border-bottom:1px solid var(--line)}
+.brand{color:var(--accent)}
+.kpi,.panel>h2:first-child{border-left-color:var(--accent)}
+.kpi{border-left:4px solid var(--accent)}
+.kpi.hold{border-left-color:var(--warn)}
+.kpi.alert{border-left-color:var(--bad)}
+th{background:var(--accent-soft)!important;color:var(--accent)!important}
+.top .wrap{display:flex;align-items:center;gap:16px;padding-block:10px;flex-wrap:wrap}
+.brand{font-family:var(--font-head);font-weight:700;font-size:16px;letter-spacing:.02em;white-space:nowrap}
+.brand small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;min-width:0;flex:1}
+nav.tabs a{padding:6px 12px;border-radius:6px;color:var(--muted);text-decoration:none;white-space:nowrap;font-weight:500}
+nav.tabs a:hover{background:var(--sunk);color:var(--ink)}
+nav.tabs a[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
+main{padding-block:20px 48px}
+h1,h2,h3{font-family:var(--font-head);text-wrap:balance;margin:0}
+h1{font-size:22px}
+h2{font-size:16px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+.stack{display:flex;flex-direction:column;gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.grid2>*{min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.panel h2{margin-bottom:10px;display:flex;align-items:baseline;gap:8px}
+.panel h2 .count{font-family:var(--font-body);font-size:12px;color:var(--muted);font-weight:400}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi .label{font-size:12px;color:var(--muted);letter-spacing:.03em}
+.kpi .value{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.kpi .sub{font-size:12px;color:var(--muted)}
+.kpi.alert .value{color:var(--bad)}
+.kpi.hold .value{color:var(--warn)}
+.bar{height:8px;border-radius:4px;background:var(--sunk);overflow:hidden;margin-top:8px}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+th{font-size:12px;font-weight:500;color:var(--muted);background:var(--sunk)}
+tr:last-child td{border-bottom:none}
+td.num,th.num{text-align:right}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover td{background:var(--sunk)}
+.list{display:flex;flex-direction:column}
+.list .item{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.list .item:last-child{border-bottom:none}
+.list .item>div{min-width:0}
+.empty{color:var(--muted);padding:10px 0;font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--sunk);color:var(--muted)}
+.pill.cust{background:var(--sunk);color:var(--muted)}
+.pill.hand{background:var(--warn-soft);color:var(--warn)}
+.pill.safe{background:var(--info-soft);color:var(--info)}
+.pill.done{background:var(--good-soft);color:var(--good)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.irr{background:var(--bad-soft);color:var(--bad)}
+.pill.acc{background:var(--accent-soft);color:var(--accent)}
+.flags{display:inline-flex;gap:4px;flex-wrap:wrap}
+button,.btn{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;font-weight:500}
+button:hover{background:var(--sunk)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.primary:hover{filter:brightness(1.07)}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button.sm{padding:3px 9px;font-size:12px}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:7px 9px;min-width:0;width:100%}
+textarea{min-height:60px;resize:vertical}
+input[type=checkbox]{width:auto}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.itemrow{display:grid;grid-template-columns:2fr 1fr 1fr .7fr 1fr auto;gap:8px;align-items:end;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk)}
+.itemrow>*{min-width:0}
+@media (max-width:760px){.itemrow{grid-template-columns:1fr 1fr}.itemrow .wide{grid-column:1/-1}}
+.diff{font-size:12px;font-variant-numeric:tabular-nums}
+.diff.minus{color:var(--bad)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.sum div{background:var(--sunk);border-radius:8px;padding:10px 12px}
+.sum b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.note{font-size:12px;color:var(--muted);background:var(--sunk);border-radius:8px;padding:8px 12px}
+.banner{border-radius:8px;padding:10px 14px;background:var(--info-soft);color:var(--info);font-size:13px}
+.banner.warn{background:var(--warn-soft);color:var(--warn)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:0;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 48px)}
+dialog::backdrop{background:rgba(10,16,14,.45)}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+.dlg-body{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.dlg-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.flow{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:12px}
+.flow span{padding:2px 8px;border-radius:6px;background:var(--sunk);color:var(--muted)}
+.flow span.on{background:var(--accent);color:var(--accent-ink)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;z-index:20}
+.trend{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-right:6px}
+@media (prefers-reduced-motion:no-preference){.bar>i{transition:width .4s ease}}
+/* 左メニュー */
+.layout{display:grid;grid-template-columns:148px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:env(safe-area-inset-top,0px);height:100vh;overflow-y:auto;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;padding-left:env(safe-area-inset-left,0px)}
+.side-brand{display:flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);padding:14px 10px;border-radius:0 0 16px 0;font-family:var(--font-head);font-weight:700;font-size:15px;line-height:1.2}
+.side-brand small{display:block;font-size:11px;font-weight:500;opacity:.85}
+.side-logo{flex:none;width:32px;height:32px;border-radius:8px;background:var(--surface);display:grid;place-items:center}
+.side-logo svg{width:20px;height:20px;stroke:var(--accent)}
+.side svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.side-nav{display:flex;flex-direction:column;gap:4px;padding:10px 6px 12px;flex:1}
+.side-nav a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:13px;text-align:center;line-height:1.3}
+.side-nav a svg{width:26px;height:26px}
+.side-nav a:hover{background:var(--sunk)}
+.side-nav a[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.side-group{margin:8px 2px 2px;padding:2px 0;border-radius:999px;background:var(--group);color:#fff;font-size:11px;font-weight:700;text-align:center;letter-spacing:.08em}
+.side-bottom{margin-top:auto;border-top:1px solid var(--line);border-radius:0 0 10px 10px!important;padding-top:14px!important}
+.ic{position:relative;display:inline-flex}
+.badge{position:absolute;top:-8px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font-size:11px;line-height:18px;color:#fff;font-weight:700;text-align:center;font-style:normal}
+.badge.bad{right:6px;background:var(--bad-strong)}
+.badge.info{left:22px;background:var(--accent)}
+.layout>main{min-width:0}
+@media (max-width:760px){
+  .layout{grid-template-columns:1fr}
+  .side{position:sticky;height:auto;flex-direction:row;align-items:stretch;border-right:none;border-bottom:1px solid var(--line);z-index:5;padding-left:0}
+  .side-brand{border-radius:0;padding:8px 10px;font-size:13px}
+  .side-brand small,.side-logo{display:none}
+  .side-nav{flex-direction:row;overflow-x:auto;padding:4px;gap:2px}
+  .side-nav a{flex:none;padding:6px 8px;font-size:11px}
+  .side-nav a svg{width:20px;height:20px}
+  .side-group{display:none}
+  .side-bottom{margin-top:0;border-top:none;border-radius:10px!important;padding-top:6px!important}
+}
+</style>
+
+<div class="layout">
+<aside class="side">
+  <div class="side-brand"><span class="side-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.5"/></svg></span><span>入金管理<small>AI事業部</small></span></div>
+  <nav class="side-nav" id="tabs" aria-label="メニュー">
+    <a href="#shurei" data-r="shurei"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg><span>今日の状況</span></a>
+    <div class="side-group">入金</div>
+    <a href="#payments" data-r="payments"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9.5h18M7 14.5h4"/></svg><b class="badge bad" id="bLate" hidden></b><b class="badge info" id="bWait" hidden></b></span><span>入金一覧</span></a>
+    <div class="side-group">契約</div>
+    <a href="#contracts" data-r="contracts"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg><span>契約一覧</span></a>
+    <a href="#new" data-r="new"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>契約を登録</span></a>
+    <div class="side-group">数字</div>
+    <a href="#monthly" data-r="monthly"><svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 15l3-4 3 2 5-6"/></svg><span>月ごとの推移</span></a>
+    <a href="#pl" data-r="pl"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>損益（PL）</span></a>
+    <div class="side-group">プラン</div>
+    <a href="#plans" data-r="plans"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span>料金プラン</span></a>
+    <a href="#settings" data-r="settings" class="side-bottom"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>設定</span></a>
+  </nav>
+</aside>
+<main class="wrap" id="main">
+  <div class="panel"><p class="muted">データを読み込んでいます…</p></div>
+</main>
+</div>
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+// ---------- 小さな道具 ----------
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const yen = n => "¥" + Math.round(Number(n) || 0).toLocaleString("ja-JP");
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const curYM = () => todayISO().slice(0, 7);
+const addM = (ym, n) => { let [y, m] = ym.split("-").map(Number); m += n; y += Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1; return `${y}-${pad(m)}`; };
+const ymL = ym => ym ? `${+ym.slice(0,4)}年${+ym.slice(5,7)}月` : "—";
+const dL = iso => iso ? `${+iso.slice(5,7)}/${+iso.slice(8,10)}` : "—";
+const daysSince = iso => iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : 0;
+const offTxt = n => n === 0 ? "同じ月" : n < 0 ? `${-n}ヶ月前` : `${n}ヶ月後`;
+function toast(msg){ const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2400); }
+
+// ---------- お金の流れ（ステータス） ----------
+const ST = ["予定", "請求済", "集金済", "引渡し済", "確定"];
+const ST_LABEL = { "予定":"未請求", "請求済":"請求済み・入金待ち", "集金済":"担当者が集金した", "引渡し済":"会社に引き渡した", "確定":"経理が確認済み" };
+function where(p){
+  if (p.status === "集金済") return { t:"担当者の手元", c:"hand" };
+  if (p.status === "引渡し済") return { t:"会社の金庫", c:"safe" };
+  if (p.status === "確定") return { t: p.method === "現金" ? "会社（確定）" : "口座（確定）", c:"done" };
+  return { t:"お客様", c:"cust" };
+}
+function nextSteps(p){
+  switch (p.status){
+    case "予定": return [{ to:"請求済", label:"請求した" }];
+    case "請求済": return p.method === "現金" ? [{ to:"集金済", label:"現金を集金した" }] : [{ to:"確定", label:"着金を確認した（経理）", confirm:true }];
+    case "集金済": return [{ to:"引渡し済", label:"会社に引き渡した" }];
+    case "引渡し済": return [{ to:"確定", label:"受け取りを確認した（経理）", confirm:true }];
+    default: return [];
+  }
+}
+const isLate = p => p.status !== "確定" && p.dueMonth < curYM();
+const amountGap = p => p.status === "確定" && p.confirmedAmount != null && Number(p.confirmedAmount) !== pGross(p);
+
+// ---------- 金額の計算 ----------
+const itemTotal = it => it.billing === "月額" ? (Number(it.price)||0) * (Number(it.count)||1) : (Number(it.price)||0);
+const itemList  = it => it.billing === "月額" ? (Number(it.listPrice)||0) * (Number(it.count)||1) : (Number(it.listPrice)||0);
+const itemCost  = it => it.billing === "月額" ? (Number(it.cost)||0) * (Number(it.count)||1) : (Number(it.cost)||0);
+
+// ---------- 消費税（入金は税込、PL・契約額は税別） ----------
+const toGross = (a, t) => t === "税込" ? (Number(a) || 0) : Math.round((Number(a) || 0) * 11 / 10);
+const toNet   = (a, t) => t === "税込" ? Math.round((Number(a) || 0) * 10 / 11) : (Number(a) || 0);
+function payTax(p){
+  if (p.tax) return p.tax;
+  const c = S.contracts.find(x => x.id === p.contractId);
+  const it = c && (c.items || []).find(i => i.planName === p.item);
+  return (it && it.tax) || "税別";
+}
+const pGross = p => toGross(p.amount, payTax(p));
+const pNet   = p => toNet(p.amount, payTax(p));
+function cTotals(c){
+  const its = c.items || [];
+  if (!its.length) return { total: Number(c.total) || 0, list: Number(c.listTotal) || 0, cost: Number(c.costTotal) || 0 };
+  return {
+    total: its.reduce((a, i) => a + toNet(itemTotal(i), i.tax), 0),
+    list:  its.reduce((a, i) => a + toNet(itemList(i), i.tax), 0),
+    cost:  its.reduce((a, i) => a + itemCost(i), 0),
+  };
+}
+
+function buildSchedule(c){
+  const rows = [];
+  const cMonth = (c.contractDate || todayISO()).slice(0, 7);
+  (c.items || []).forEach(it => {
+    if (!it.planId) return;
+    const base = it.base === "contract" ? cMonth : (c.startMonth || cMonth);
+    const invOff = Number(it.invOff) || 0, payOff = Number(it.payOff) || 0;
+    const n = it.billing === "一括" ? 1 : Math.max(1, Number(it.count) || 1);
+    const total = itemTotal(it);
+    for (let i = 0; i < n; i++){
+      let amount;
+      if (it.billing === "月額") amount = Number(it.price) || 0;
+      else if (it.billing === "分割") { const part = Math.floor(total / n); amount = i < n - 1 ? part : total - part * (n - 1); }
+      else amount = total;
+      const inv = addM(base, invOff + (it.billing === "一括" ? 0 : i));
+      rows.push({ item: it.planName, seq: i + 1, of: n, tax: it.tax || "税別",
+        serviceMonth: it.billing === "月額" ? addM(c.startMonth || cMonth, i) : (c.startMonth || cMonth),
+        invoiceMonth: inv, dueMonth: addM(inv, payOff), amount });
+    }
+  });
+  return rows;
+}
+function contractFlags(c, pays){
+  const f = [];
+  const list = Number(c.listTotal) || 0, tot = Number(c.total) || 0;
+  if (list > tot) f.push("値引き");
+  if (Number(c.quoteBase) > 0 && Number(c.quoteBase) !== tot) f.push("見積もりから変更");
+  if (c.payIrregular) f.push("支払方法イレギュラー");
+  if (c.irregularNote) f.push("特記あり");
+  if ((pays || []).some(p => p.manual)) f.push("入金月を手で変更");
+  return f;
+}
+const flagPills = f => f.length ? `<span class="flags">${f.map(x => `<span class="pill irr">${esc(x)}</span>`).join("")}</span>` : "";
+
+// ---------- 状態 ----------
+const S = { plans: [], contracts: [], payments: [], loaded: { plans:false, contracts:false, payments:false }, canWrite: true, meId: null, slow: false };
+let db = null, user = null, downloads = null;
+let route = (location.hash || "#shurei").slice(1);
+let draft = null;
+const filt = { month: curYM(), status: "", owner: "", q: "" };
+
+const planById = id => S.plans.find(p => p.id === id);
+const paysOf = cid => S.payments.filter(p => p.contractId === cid);
+const owners = () => [...new Set([...S.contracts.map(c => c.owner), ...S.payments.map(p => p.owner)].filter(Boolean))].sort();
+const allLoaded = () => S.loaded.plans && S.loaded.contracts && S.loaded.payments;
+
+// ---------- 画面の切り替え ----------
+function setTabs(){ document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.r === route ? "page" : "false")); }
+window.addEventListener("hashchange", () => { route = (location.hash || "#shurei").slice(1); if (route === "new") draft = null; render(true); });
+
+function render(force){
+  setTabs();
+  const m = $("#main");
+  if (!db){ m.innerHTML = `<div class="panel stack"><h1>入金管理</h1><p>このページのデータ保存が使えない状態です。claude.ai にログインした状態で開いてください。</p></div>`; return; }
+  if (!allLoaded()){ m.innerHTML = `<div class="panel"><p class="muted">${S.slow ? "データにまだつながりません。通信状況を確認してください。" : "データを読み込んでいます…"}</p></div>`; return; }
+  updateBadges();
+  if (route === "new" && !force && $("#cform")) { refreshFormPlans(); return; }
+  const views = { shurei: viewShurei, payments: viewPayments, contracts: viewContracts, monthly: viewMonthly, pl: viewPL, plans: viewPlans, new: viewNew, settings: viewSettings };
+  (views[route] || viewShurei)();
+}
+
+function updateBadges(){
+  const late = S.payments.filter(isLate).length;
+  const wait = S.payments.filter(p => p.status === "集金済" || p.status === "引渡し済").length;
+  const bl = $("#bLate"), bw = $("#bWait");
+  bl.hidden = !late; bl.textContent = late; bl.title = `予定を過ぎた未入金 ${late}件`;
+  bw.hidden = !wait; bw.textContent = wait; bw.title = `集金済みで経理の確認待ち ${wait}件`;
+}
+const roNote = () => S.canWrite ? "" : `<div class="banner warn">閲覧のみの権限です。入力や更新はできません。</div>`;
+const sampleNote = () => (S.contracts.some(c => c.sample) || S.plans.some(p => p.sample)) ? `<div class="banner">いま入っているのは動きを見るための<b>サンプルデータ</b>です（「サンプル」印つき）。実際のデータを入れたら削除してください。</div>` : "";
+
+// ---------- 終礼 ----------
+function viewShurei(){
+  const cm = curYM(), today = todayISO();
+  const due = S.payments.filter(p => p.dueMonth === cm);
+  const dueSum = due.reduce((a, p) => a + pGross(p), 0);
+  const doneSum = due.filter(p => p.status === "確定").reduce((a, p) => a + Number(p.confirmedAmount ?? pGross(p)), 0);
+  const rate = dueSum ? Math.min(100, Math.round(doneSum / dueSum * 100)) : 0;
+  const hand = S.payments.filter(p => p.status === "集金済");
+  const safe = S.payments.filter(p => p.status === "引渡し済");
+  const late = S.payments.filter(isLate);
+  const newC = S.contracts.filter(c => (c.contractDate || "").slice(0, 7) === cm);
+  const newSum = newC.reduce((a, c) => a + cTotals(c).total, 0);
+
+  const todayC = S.contracts.filter(c => c.contractDate === today);
+  const moves = [];
+  S.payments.forEach(p => (p.history || []).forEach(h => { if ((h.at || "").slice(0, 10) === today && h.s !== "予定") moves.push({ p, h }); }));
+  moves.sort((a, b) => a.h.at < b.h.at ? 1 : -1);
+
+  const byOwner = {};
+  hand.forEach(p => { (byOwner[p.owner || "未設定"] ||= []).push(p); });
+
+  const attention = [
+    ...late.map(p => ({ p, why: `入金予定（${ymL(p.dueMonth)}）を過ぎています`, c:"bad" })),
+    ...hand.filter(p => daysSince(lastAt(p, "集金済")) >= 3).map(p => ({ p, why: `集金から${daysSince(lastAt(p, "集金済"))}日、会社に渡っていません`, c:"hand" })),
+    ...S.payments.filter(amountGap).map(p => ({ p, why: `確認額 ${yen(p.confirmedAmount)} が予定額と違います`, c:"bad" })),
+  ];
+  const irr = newC.filter(c => contractFlags(c, paysOf(c.id)).length);
+
+  const d = new Date();
+  const wd = "日月火水木金土"[d.getDay()];
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div class="row between"><div><h1>今日の状況　${d.getMonth()+1}月${d.getDate()}日（${wd}）</h1><p class="muted small">今日の動きと、お金がいまどこにあるかを確認します。終礼のときはこの画面を見ます。</p></div>
+      ${S.canWrite ? `<button class="primary" onclick="location.hash='new'">＋ 契約を登録</button>` : ""}</div>
+    ${roNote()}${sampleNote()}
+    <div class="kpis">
+      <div class="kpi"><div class="label">今月（${+cm.slice(5)}月）の入金予定（税込）</div><div class="value">${yen(dueSum)}</div><div class="sub">確認済み ${yen(doneSum)}（${rate}%）・${due.length}件</div><div class="bar"><i style="width:${rate}%"></i></div></div>
+      <div class="kpi hold"><div class="label">担当者の手元にある現金</div><div class="value">${yen(hand.reduce((a,p)=>a+pGross(p),0))}</div><div class="sub">${hand.length}件 ／ 会社の金庫 ${yen(safe.reduce((a,p)=>a+pGross(p),0))}（経理確認待ち）</div></div>
+      <div class="kpi ${late.length ? "alert" : ""}"><div class="label">予定を過ぎた未入金</div><div class="value">${late.length}件</div><div class="sub">${yen(late.reduce((a,p)=>a+pGross(p),0))}</div></div>
+      <div class="kpi"><div class="label">今月の新規契約（営業集計・税別）</div><div class="value">${yen(newSum)}</div><div class="sub">${newC.length}件</div></div>
+    </div>
+    <div class="grid2">
+      <section class="panel"><h2>今日決まった契約 <span class="count">${todayC.length}件</span></h2>
+        <div class="list">${todayC.length ? todayC.map(c => `<div class="item click" data-contract="${esc(c.id)}" style="cursor:pointer"><div><b>${esc(c.customer)}</b> <span class="muted small">${esc(c.owner)}</span><div class="small muted">${esc((c.items||[]).map(i=>i.planName).join("＋"))}　${flagPills(contractFlags(c, paysOf(c.id)))}</div></div><b>${yen(cTotals(c).total)}</b></div>`).join("") : `<div class="empty">今日登録された契約はありません。</div>`}</div>
+      </section>
+      <section class="panel"><h2>今日のお金の動き <span class="count">${moves.length}件</span></h2>
+        <div class="list">${moves.length ? moves.map(({p,h}) => `<div class="item" data-pay="${esc(p.id)}" style="cursor:pointer"><div><b>${esc(p.customer)}</b> <span class="small muted">${esc(p.item)} ${p.seq}/${p.of}回目</span><div class="small">${esc(ST_LABEL[h.s] || h.s)}</div></div><b>${yen(h.s === "確定" ? (p.confirmedAmount ?? pGross(p)) : pGross(p))}</b></div>`).join("") : `<div class="empty">今日はまだ動きがありません。</div>`}</div>
+      </section>
+      <section class="panel"><h2>担当者の手元にあるお金 <span class="count">${hand.length}件</span></h2>
+        <div class="list">${Object.keys(byOwner).length ? Object.entries(byOwner).map(([o, ps]) => `<div class="item"><div><b>${esc(o)}</b><div class="small muted">${ps.map(p => `${esc(p.customer)}（${daysSince(lastAt(p,"集金済"))}日前に集金）`).join("、")}</div></div><b>${yen(ps.reduce((a,p)=>a+pGross(p),0))}</b></div>`).join("") : `<div class="empty">手元に残っている現金はありません。</div>`}</div>
+      </section>
+      <section class="panel"><h2>確認が必要なもの <span class="count">${attention.length}件</span></h2>
+        <div class="list">${attention.length ? attention.map(({p, why, c}) => `<div class="item" data-pay="${esc(p.id)}" style="cursor:pointer"><div><b>${esc(p.customer)}</b> <span class="small muted">${esc(p.owner)}</span><div class="small"><span class="pill ${c}">${esc(why)}</span></div></div><b>${yen(pGross(p))}</b></div>`).join("") : `<div class="empty">気になるものはありません。</div>`}</div>
+      </section>
+    </div>
+    <section class="panel"><h2>今月のイレギュラー契約 <span class="count">${irr.length}件</span></h2>
+      <div class="list">${irr.length ? irr.map(c => `<div class="item" data-contract="${esc(c.id)}" style="cursor:pointer"><div><b>${esc(c.customer)}</b> <span class="small muted">${esc(c.owner)}・${dL(c.contractDate)}</span><div>${flagPills(contractFlags(c, paysOf(c.id)))} <span class="small muted">${esc(c.discountReason || c.irregularNote || "")}</span></div></div><div style="text-align:right"><b>${yen(cTotals(c).total)}</b><div class="small muted">定価 ${yen(cTotals(c).list)}</div></div></div>`).join("") : `<div class="empty">今月のイレギュラー契約はありません。</div>`}</div>
+    </section>
+  </div>`;
+}
+function lastAt(p, s){ const h = (p.history || []).filter(x => x.s === s); return h.length ? h[h.length - 1].at : null; }
+
+// ---------- 入金一覧 ----------
+function filteredPayments(){
+  return S.payments.filter(p =>
+    (!filt.month || (filt.month === "late" ? isLate(p) : p.dueMonth === filt.month)) &&
+    (!filt.status || p.status === filt.status) &&
+    (!filt.owner || p.owner === filt.owner) &&
+    (!filt.q || (p.customer + p.item).includes(filt.q))
+  ).sort((a, b) => (a.dueMonth + a.customer + a.seq).localeCompare(b.dueMonth + b.customer + b.seq, "ja"));
+}
+function viewPayments(){
+  const months = [...new Set([...S.payments.map(p => p.dueMonth), curYM()])].sort();
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div class="row between"><div><h1>入金一覧</h1><p class="muted small">1回の入金ごとに1行です。行を押すと、状態の更新や入金月の変更ができます。</p></div>
+      <button id="csv">CSVで出力</button></div>
+    ${roNote()}
+    <div class="filters">
+      <label class="f">入金予定月<select id="fMonth"><option value="">すべて</option><option value="late">予定を過ぎた未入金</option>${months.map(m => `<option value="${m}">${ymL(m)}</option>`).join("")}</select></label>
+      <label class="f">状態<select id="fStatus"><option value="">すべて</option>${ST.map(s => `<option value="${s}">${esc(ST_LABEL[s])}</option>`).join("")}</select></label>
+      <label class="f">担当者<select id="fOwner"><option value="">全員</option>${owners().map(o => `<option>${esc(o)}</option>`).join("")}</select></label>
+      <label class="f">顧客名・内容で探す<input id="fQ" value="${esc(filt.q)}" placeholder="例：〇〇商事"></label>
+    </div>
+    <div id="ptable"></div>
+  </div>`;
+  $("#fMonth").value = filt.month; $("#fStatus").value = filt.status; $("#fOwner").value = filt.owner;
+  ["fMonth","fStatus","fOwner"].forEach(id => $("#" + id).onchange = e => { filt[{fMonth:"month",fStatus:"status",fOwner:"owner"}[id]] = e.target.value; drawPTable(); });
+  $("#fQ").oninput = e => { filt.q = e.target.value; drawPTable(); };
+  $("#csv").onclick = exportCSV;
+  drawPTable();
+}
+function drawPTable(){
+  const rows = filteredPayments();
+  const sum = rows.reduce((a, p) => a + pGross(p), 0);
+  const done = rows.filter(p => p.status === "確定").reduce((a, p) => a + Number(p.confirmedAmount ?? pGross(p)), 0);
+  $("#ptable").innerHTML = rows.length ? `
+  <p class="small muted" style="margin:0 0 8px">${rows.length}件　入金予定（税込） ${yen(sum)}　うち確認済み ${yen(done)}</p>
+  <div class="tbl"><table>
+    <thead><tr><th>入金予定月</th><th>顧客</th><th>内容</th><th>担当</th><th class="num">入金額（税込）</th><th>支払方法</th><th>お金の場所</th><th>状態</th><th>売上計上</th></tr></thead>
+    <tbody>${rows.map(p => { const w = where(p); return `<tr class="click" data-pay="${esc(p.id)}">
+      <td>${ymL(p.dueMonth)} ${isLate(p) ? `<span class="pill bad">遅れ</span>` : ""}</td>
+      <td><b>${esc(p.customer)}</b> ${p.sample ? `<span class="pill">サンプル</span>` : ""}</td>
+      <td>${esc(p.item)} <span class="muted small">${p.seq}/${p.of}回目</span> ${p.manual ? `<span class="pill irr">月を変更</span>` : ""}</td>
+      <td>${esc(p.owner)}</td>
+      <td class="num">${yen(pGross(p))}${amountGap(p) ? `<div class="small" style="color:var(--bad)">確認額 ${yen(p.confirmedAmount)}</div>` : ""}</td>
+      <td>${esc(p.method)}</td>
+      <td><span class="pill ${w.c}">${esc(w.t)}</span></td>
+      <td>${esc(ST_LABEL[p.status])}</td>
+      <td>${ymL(p.serviceMonth)} ${p.revConfirmed ? `<span class="pill done">確定</span>` : `<span class="pill">予定</span>`}</td>
+    </tr>`; }).join("")}</tbody></table></div>` : `<div class="panel empty">条件に合う入金はありません。条件を変えるか、「＋ 契約を登録」から契約を入れてください。</div>`;
+}
+async function exportCSV(){
+  const rows = filteredPayments();
+  const head = ["入金予定月","請求月","売上計上月","計上確定","顧客","内容","回","担当","入金額（税込）","税別金額","消費税","支払方法","状態","お金の場所","確認日","確認額","入金月の変更理由"];
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [head.map(q).join(","), ...rows.map(p => [p.dueMonth, p.invoiceMonth, p.serviceMonth, p.revConfirmed ? "確定" : "予定", p.customer, p.item, `${p.seq}/${p.of}`, p.owner, pGross(p), pNet(p), pGross(p) - pNet(p), p.method, ST_LABEL[p.status], where(p).t, p.confirmedDate || "", p.confirmedAmount ?? "", p.manual || ""].map(q).join(","))];
+  const data = "﻿" + lines.join("\r\n");
+  if (!downloads){ toast("この画面ではファイルの保存が使えません"); return; }
+  try { await downloads.save({ filename: `入金一覧_${todayISO()}.csv`, data }); } catch (e) { toast("保存しませんでした"); }
+}
+
+// ---------- 入金の詳細（ダイアログ） ----------
+async function openPayment(id){
+  const p = S.payments.find(x => x.id === id); if (!p) return;
+  const c = S.contracts.find(x => x.id === p.contractId);
+  const w = where(p);
+  const steps = nextSteps(p);
+  const idx = ST.indexOf(p.status);
+  const flow = (p.method === "現金" ? ST : ["予定","請求済","確定"]).map(s => `<span class="${s === p.status ? "on" : ""}">${esc(ST_LABEL[s])}</span>`).join("→");
+  let names = {};
+  try { const ids = [...new Set((p.history||[]).map(h => h.by).filter(Boolean))]; if (user && ids.length) names = await user.profiles(ids); } catch (e) {}
+  const dlg = $("#dlg");
+  dlg.innerHTML = `
+  <div class="dlg-head"><h2>${esc(p.customer)}　${esc(p.item)} ${p.seq}/${p.of}回目</h2><button class="sm" data-close>閉じる</button></div>
+  <div class="dlg-body">
+    <div class="row"><span class="pill ${w.c}">お金の場所：${esc(w.t)}</span>${isLate(p) ? `<span class="pill bad">予定を過ぎています</span>` : ""}${p.sample ? `<span class="pill">サンプル</span>` : ""}</div>
+    <div class="flow">${flow}</div>
+    <dl class="kv">
+      <dt>入金額（税込）</dt><dd><b>${yen(pGross(p))}</b> <span class="small muted">税別 ${yen(pNet(p))}</span></dd>
+      <dt>支払方法</dt><dd>${esc(p.method)}</dd>
+      <dt>担当</dt><dd>${esc(p.owner)}</dd>
+      <dt>請求月</dt><dd>${ymL(p.invoiceMonth)}</dd>
+      <dt>入金予定月</dt><dd>${ymL(p.dueMonth)}</dd>
+      <dt>売上計上月</dt><dd>${ymL(p.serviceMonth)}（${p.revConfirmed ? "確定" : "予定"}）</dd>
+      ${p.status === "確定" ? `<dt>確認日・確認額</dt><dd>${esc(p.confirmedDate || "—")}　${yen(p.confirmedAmount ?? pGross(p))}</dd>` : ""}
+      ${p.manual ? `<dt>入金月の変更理由</dt><dd>${esc(p.manual)}</dd>` : ""}
+      ${c ? `<dt>契約</dt><dd><a href="#" data-contract="${esc(c.id)}">${dL(c.contractDate)} 契約・${yen(cTotals(c).total)}</a></dd>` : ""}
+    </dl>
+    ${S.canWrite ? `
+    <div class="stack" style="gap:10px">
+      <h3 style="font-size:14px">状態を進める</h3>
+      <div id="stepArea" class="row">${steps.map((s, i) => `<button class="primary" data-step="${i}">${esc(s.label)}</button>`).join("") || `<span class="muted small">経理の確認まで終わっています。</span>`}
+        ${idx > 0 ? `<button data-back>1つ前に戻す</button>` : ""}</div>
+      <div id="confirmArea" hidden class="panel" style="background:var(--sunk)">
+        <div class="fgrid"><label class="f">確認した日<input type="date" id="cDate" value="${todayISO()}"></label><label class="f">確認した金額（税込・実際に入った額）<input type="number" id="cAmt" value="${esc(pGross(p))}"></label></div>
+        <p class="small muted" style="margin:8px 0">予定額と違うときは、その金額を入れてください。差がある行には印がつきます。</p>
+        <div class="dlg-foot"><button data-cancel-confirm>やめる</button><button class="primary" data-do-confirm>確認済みにする</button></div>
+      </div>
+      <h3 style="font-size:14px">売上計上</h3>
+      <div class="row"><button data-rev>${p.revConfirmed ? "計上を「予定」に戻す" : `${ymL(p.serviceMonth)}で計上を確定する`}</button></div>
+      <h3 style="font-size:14px">入金月を変える（イレギュラー）</h3>
+      <div class="fgrid"><label class="f">請求月<input type="month" id="mInv" value="${esc(p.invoiceMonth)}"></label><label class="f">入金予定月<input type="month" id="mDue" value="${esc(p.dueMonth)}"></label></div>
+      <label class="f">変えた理由（必ず入力）<input id="mWhy" value="" placeholder="例：先方の都合で翌月払いに変更"></label>
+      <div class="row"><button data-move>入金月を変更する</button></div>
+    </div>` : ""}
+    <div><h3 style="font-size:14px;margin-bottom:6px">記録</h3>
+      <div class="list small">${(p.history || []).slice().reverse().map(h => `<div class="item"><span>${esc(ST_LABEL[h.s] || h.s)}</span><span class="muted">${esc((h.at||"").slice(0,16).replace("T"," "))}　${esc((h.by && names[h.by] && names[h.by].name) || "")}</span></div>`).join("")}</div>
+    </div>
+  </div>`;
+  dlg.onclick = async e => {
+    const t = e.target.closest("button,a"); if (!t) { if (e.target === dlg) dlg.close(); return; }
+    if (t.hasAttribute("data-close")) dlg.close();
+    else if (t.dataset.contract){ e.preventDefault(); dlg.close(); openContract(t.dataset.contract); }
+    else if (t.dataset.step != null){
+      const s = steps[+t.dataset.step];
+      if (s.confirm){ $("#confirmArea").hidden = false; $("#stepArea").hidden = true; }
+      else await setStatus(p, s.to, {});
+    }
+    else if (t.hasAttribute("data-cancel-confirm")){ $("#confirmArea").hidden = true; $("#stepArea").hidden = false; }
+    else if (t.hasAttribute("data-do-confirm")) await setStatus(p, "確定", { confirmedDate: $("#cDate").value, confirmedAmount: Number($("#cAmt").value) });
+    else if (t.hasAttribute("data-back")){
+      const flowList = p.method === "現金" ? ST : ["予定","請求済","確定"];
+      const prev = flowList[Math.max(0, flowList.indexOf(p.status) - 1)];
+      await setStatus(p, prev, p.status === "確定" ? { confirmedDate: null, confirmedAmount: null } : {});
+    }
+    else if (t.hasAttribute("data-rev")) await savePay(p.id, { revConfirmed: !p.revConfirmed }, p.revConfirmed ? "計上を予定に戻しました" : "計上を確定しました");
+    else if (t.hasAttribute("data-move")){
+      const why = $("#mWhy").value.trim();
+      if (!why){ $("#mWhy").focus(); toast("変えた理由を入れてください"); return; }
+      await savePay(p.id, { invoiceMonth: $("#mInv").value, dueMonth: $("#mDue").value, manual: why }, "入金月を変更しました");
+    }
+  };
+  if (!dlg.open) dlg.showModal();
+}
+async function savePay(id, patch, msg){
+  try { await db.doc("payments/" + id).update(patch); toast(msg); $("#dlg").close(); }
+  catch (e) { toast(e.code === "invalid_argument" ? "保存できませんでした（権限がない可能性があります）" : "保存できませんでした。もう一度お試しください"); }
+}
+async function setStatus(p, to, extra){
+  const history = [...(p.history || []), { s: to, at: new Date().toISOString(), by: S.meId }];
+  await savePay(p.id, { status: to, history, ...extra }, `「${ST_LABEL[to]}」にしました`);
+}
+
+// ---------- 契約 ----------
+function viewContracts(){
+  const list = S.contracts.slice().sort((a, b) => (b.contractDate || "").localeCompare(a.contractDate || ""));
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div class="row between"><div><h1>契約一覧</h1><p class="muted small">定価・実際の契約額・どこから値引きしたか・粗利が一覧で分かります。</p></div>
+      ${S.canWrite ? `<button class="primary" onclick="location.hash='new'">＋ 契約を登録</button>` : ""}</div>
+    ${roNote()}${sampleNote()}
+    ${list.length ? `<div class="tbl"><table>
+      <thead><tr><th>契約日</th><th>顧客</th><th>担当</th><th>内容</th><th>開始月</th><th class="num">定価合計（税別）</th><th class="num">契約額（税別）</th><th class="num">値引き</th><th class="num">粗利</th><th>印</th></tr></thead>
+      <tbody>${list.map(c => { const ct = cTotals(c); const disc = ct.list - ct.total; const gp = ct.total - ct.cost; return `<tr class="click" data-contract="${esc(c.id)}">
+        <td>${esc(c.contractDate)}</td><td><b>${esc(c.customer)}</b> ${c.sample ? `<span class="pill">サンプル</span>` : ""}</td><td>${esc(c.owner)}</td>
+        <td>${esc((c.items||[]).map(i => i.planName).join("＋"))}</td><td>${ymL(c.startMonth)}</td>
+        <td class="num">${yen(cTotals(c).list)}</td><td class="num"><b>${yen(cTotals(c).total)}</b></td>
+        <td class="num">${disc > 0 ? `<span style="color:var(--bad)">▲${yen(disc)}</span>` : "—"}</td>
+        <td class="num">${yen(gp)}<div class="small muted">${ct.total ? Math.round(gp / ct.total * 100) : 0}%</div></td>
+        <td>${flagPills(contractFlags(c, paysOf(c.id)))}</td></tr>`; }).join("")}</tbody></table></div>`
+    : `<div class="panel empty">まだ契約がありません。「＋ 契約を登録」から入れてください。</div>`}
+  </div>`;
+}
+function openContract(id){
+  const c = S.contracts.find(x => x.id === id); if (!c) return;
+  const pays = paysOf(id).sort((a, b) => (a.dueMonth + a.item + a.seq).localeCompare(b.dueMonth + b.item + b.seq));
+  const ctt = cTotals(c);
+  const gp = ctt.total - ctt.cost;
+  const dlg = $("#dlg");
+  dlg.innerHTML = `
+  <div class="dlg-head"><h2>${esc(c.customer)}</h2><button class="sm" data-close>閉じる</button></div>
+  <div class="dlg-body">
+    <div>${flagPills(contractFlags(c, pays))} ${c.sample ? `<span class="pill">サンプル</span>` : ""}</div>
+    <dl class="kv">
+      <dt>契約日</dt><dd>${esc(c.contractDate)}（${esc(c.owner)}）</dd>
+      <dt>開始月・納品月</dt><dd>${ymL(c.startMonth)}</dd>
+      <dt>支払方法</dt><dd>${esc(c.method)}${c.payIrregular ? "（イレギュラー）" : ""}</dd>
+      ${Number(c.quoteBase) ? `<dt>見積もりの元の金額</dt><dd>${yen(c.quoteBase)}</dd>` : ""}
+      <dt>定価合計 → 契約額（税別）</dt><dd>${yen(ctt.list)} → <b>${yen(ctt.total)}</b></dd>
+      <dt>入金の合計（税込）</dt><dd>${yen(pays.reduce((a, p) => a + pGross(p), 0))}</dd>
+      <dt>粗利</dt><dd>${yen(gp)}（原価 ${yen(ctt.cost)}）</dd>
+      ${c.discountReason ? `<dt>値引きの理由</dt><dd>${esc(c.discountReason)}</dd>` : ""}
+      ${c.irregularNote ? `<dt>特記事項</dt><dd>${esc(c.irregularNote)}</dd>` : ""}
+    </dl>
+    <div><h3 style="font-size:14px;margin-bottom:6px">内訳（どのプランから値引きしたか）</h3>
+      <div class="tbl"><table><thead><tr><th>プラン</th><th>区分</th><th class="num">定価</th><th class="num">契約単価</th><th class="num">回数</th><th class="num">値引き</th><th class="num">原価${"" }</th></tr></thead>
+      <tbody>${(c.items||[]).map(it => { const d = itemList(it) - itemTotal(it); return `<tr><td>${esc(it.planName)}</td><td>${esc(it.billing)}</td><td class="num">${it.quote ? "個別見積り" : `${yen(it.listPrice)}<span class="small muted">${esc(it.tax || "税別")}</span>`}</td><td class="num">${yen(it.price)}</td><td class="num">${it.billing === "一括" ? 1 : esc(it.count)}</td><td class="num">${d > 0 ? `<span style="color:var(--bad)">▲${yen(d)}</span>` : "—"}</td><td class="num">${S.canWrite ? `<input type="number" class="costIn" data-ci="${(c.items||[]).indexOf(it)}" value="${esc(it.cost)}" style="width:110px" aria-label="原価">` : (Number(it.cost) ? yen(it.cost) : "未設定")}<div class="small muted">${it.billing === "月額" ? "1ヶ月分" : "総額"}</div></td></tr>`; }).join("")}</tbody></table></div>
+      ${S.canWrite ? `<div class="row" style="justify-content:flex-end;margin-top:8px"><span class="small muted">原価を入れるとPLの粗利に反映されます</span><button data-savecost>原価を保存</button></div>` : ""}</div>
+    <div><h3 style="font-size:14px;margin-bottom:6px">入金スケジュール</h3>
+      <div class="tbl"><table><thead><tr><th>入金予定月</th><th>内容</th><th class="num">入金額（税込）</th><th>お金の場所</th></tr></thead>
+      <tbody>${pays.map(p => `<tr class="click" data-pay="${esc(p.id)}"><td>${ymL(p.dueMonth)}</td><td>${esc(p.item)} ${p.seq}/${p.of}</td><td class="num">${yen(pGross(p))}</td><td><span class="pill ${where(p).c}">${esc(where(p).t)}</span></td></tr>`).join("")}</tbody></table></div></div>
+    ${S.canWrite ? `<div class="dlg-foot" id="delArea"><button class="danger" data-del>この契約を削除</button></div>` : ""}
+  </div>`;
+  dlg.onclick = async e => {
+    const t = e.target.closest("button,tr[data-pay]"); if (!t) { if (e.target === dlg) dlg.close(); return; }
+    if (t.hasAttribute("data-close")) dlg.close();
+    else if (t.dataset.pay) openPayment(t.dataset.pay);
+    else if (t.hasAttribute("data-del")) $("#delArea").innerHTML = `<span class="small" style="color:var(--bad)">契約と入金スケジュール${pays.length}件を消します。元に戻せません。</span><button data-del-no>やめる</button><button class="danger" data-del-yes>削除する</button>`;
+    else if (t.hasAttribute("data-del-no")) openContract(id);
+    else if (t.hasAttribute("data-savecost")){
+      const items = (c.items || []).map((it, i) => { const el = dlg.querySelector(`.costIn[data-ci="${i}"]`); return { ...it, cost: el ? Math.max(0, Number(el.value) || 0) : it.cost }; });
+      const costTotal = items.reduce((a, i) => a + itemCost(i), 0);
+      try { await db.doc("contracts/" + id).update({ items, costTotal }); toast("原価を保存しました"); dlg.close(); }
+      catch (err) { toast("保存できませんでした"); }
+    }
+    else if (t.hasAttribute("data-del-yes")){
+      try { for (const p of pays) await db.doc("payments/" + p.id).delete(); await db.doc("contracts/" + id).delete(); toast("契約を削除しました"); dlg.close(); }
+      catch (err) { toast("削除できませんでした"); }
+    }
+  };
+  if (!dlg.open) dlg.showModal();
+}
+
+// ---------- 契約の登録 ----------
+function newDraft(){ return { contractDate: todayISO(), customer: "", owner: "", startMonth: addM(curYM(), 1), method: "振込", quoteBase: "", discountReason: "", payIrregular: false, irregularNote: "", items: [blankItem()] }; }
+function blankItem(){ return { planId: "", planName: "", billing: "月額", listPrice: 0, price: 0, count: 1, cost: 0, base: "start", invOff: 0, payOff: 0 }; }
+function applyPlan(it, pid){
+  const p = planById(pid);
+  if (!p){ Object.assign(it, blankItem()); return; }
+  Object.assign(it, { planId: p.id, planName: p.name, billing: p.billing, listPrice: p.quote ? 0 : Number(p.price), price: p.quote ? 0 : Number(p.price), count: Number(p.count) || 1, cost: Number(p.cost) || 0, base: p.base, invOff: Number(p.invOff) || 0, payOff: Number(p.payOff) || 0, quote: !!p.quote, tax: p.tax || "税別" });
+}
+const CATS = ["最適スクール（AI研修）","最適開発（受託開発）","最適プロダクト","最適顧問（AI顧問）","FDE（現場伴走）","最適セキュリティ","最適社員","その他"];
+const priceTxt = p => p.quote ? "個別見積り" : `${yen(p.price)}（${p.tax || "税別"}）`;
+function planOptions(sel){
+  const act = S.plans.filter(p => p.status !== "旧プラン"), old = S.plans.filter(p => p.status === "旧プラン");
+  const o = p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}（${esc(p.billing)}・${esc(priceTxt(p))}）</option>`;
+  const groups = CATS.map(c => [c, act.filter(p => (CATS.includes(p.category) ? p.category : "その他") === c)]).filter(([, ps]) => ps.length);
+  return `<option value="">プランを選ぶ</option>${groups.map(([c, ps]) => `<optgroup label="${esc(c)}">${ps.map(o).join("")}</optgroup>`).join("")}${old.length ? `<optgroup label="旧プラン（受付終了）">${old.map(o).join("")}</optgroup>` : ""}`;
+}
+function viewNew(){
+  if (!S.canWrite){ $("#main").innerHTML = `<div class="stack"><h1>契約を登録</h1>${roNote()}</div>`; return; }
+  if (!S.plans.length){ $("#main").innerHTML = `<div class="stack"><h1>契約を登録</h1><div class="panel">先にプランを登録してください。プランごとに「いつ請求して、いつ入金されるか」を決めておくと、契約を入れたときに入金月が自動で入ります。<div style="margin-top:10px"><button class="primary" onclick="location.hash='plans'">プランを登録する</button></div></div></div>`; return; }
+  if (!draft) draft = newDraft();
+  $("#main").innerHTML = `
+  <form id="cform" class="stack" autocomplete="off">
+    <div><h1>契約を登録</h1><p class="muted small">プランと開始月を選ぶと、請求月・入金予定月・売上計上月が自動で入ります。</p></div>
+    <section class="panel stack"><h2>基本</h2>
+      <div class="fgrid">
+        <label class="f">契約日（このプランが決まった日）<input type="date" id="contractDate" value="${esc(draft.contractDate)}" required></label>
+        <label class="f">顧客名<input id="customer" value="${esc(draft.customer)}" required placeholder="例：株式会社〇〇"></label>
+        <label class="f">担当者<input id="owner" list="ownerList" value="${esc(draft.owner)}" required placeholder="例：引間"><datalist id="ownerList">${owners().map(o => `<option value="${esc(o)}">`).join("")}</datalist></label>
+        <label class="f">開始月（コンサル開始・納品の月）<input type="month" id="startMonth" value="${esc(draft.startMonth)}" required></label>
+        <label class="f">支払方法<select id="method">${["振込","現金","カード","その他"].map(m => `<option ${m === draft.method ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+      </div>
+    </section>
+    <section class="panel stack"><h2>内容（プランごとに分けて入れる）</h2>
+      <p class="small muted" style="margin:0">コンサル費とホームページ制作費のように分かれるときは、行を足して別々に入れます。値引きした行に▲が出るので、どのプランから値引きしたかが分かります。</p>
+      <div id="items" class="stack" style="gap:8px"></div>
+      <div><button type="button" id="addItem">＋ 行を足す</button></div>
+    </section>
+    <section class="panel stack"><h2>価格・イレギュラー</h2>
+      <div class="fgrid">
+        <label class="f">見積もりの元の金額（任意）<input type="number" id="quoteBase" value="${esc(draft.quoteBase)}" placeholder="例：3500000"></label>
+        <label class="f">値引きの理由<input id="discountReason" value="${esc(draft.discountReason)}" placeholder="例：乗り換えキャンペーン"></label>
+      </div>
+      <label class="row small"><input type="checkbox" id="payIrregular" ${draft.payIrregular ? "checked" : ""}> 支払方法がいつもと違う（イレギュラー）</label>
+      <label class="f">特記事項（約束ごと・例外など）<textarea id="irregularNote" placeholder="例：初回のみ2ヶ月分まとめて請求">${esc(draft.irregularNote)}</textarea></label>
+    </section>
+    <section class="panel stack"><h2>自動で入る内容の確認</h2><div id="preview"></div></section>
+    <div class="row" style="justify-content:flex-end"><button type="button" onclick="location.hash='contracts'">やめる</button><button class="primary" type="submit" id="saveBtn">この内容で登録する</button></div>
+  </form>`;
+  drawItems(); drawPreview();
+  const f = $("#cform");
+  f.addEventListener("input", e => {
+    const t = e.target;
+    if (t.dataset.k != null){ const it = draft.items[+t.dataset.i]; it[t.dataset.k] = t.value; if (it.quote && t.dataset.k === "price") it.listPrice = t.value; drawItemDiff(+t.dataset.i); }
+    else if (t.id in draft) draft[t.id] = t.type === "checkbox" ? t.checked : t.value;
+    drawPreview();
+  });
+  f.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset.plan != null){ applyPlan(draft.items[+t.dataset.plan], t.value); drawItems(); drawPreview(); }
+  });
+  f.addEventListener("click", e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.id === "addItem"){ draft.items.push(blankItem()); drawItems(); drawPreview(); }
+    else if (t.dataset.rm != null){ draft.items.splice(+t.dataset.rm, 1); if (!draft.items.length) draft.items.push(blankItem()); drawItems(); drawPreview(); }
+  });
+  f.addEventListener("submit", e => { e.preventDefault(); saveContract(); });
+}
+function refreshFormPlans(){ /* プランが他の人に更新されても入力中のフォームは触らない */ }
+function drawItems(){
+  $("#items").innerHTML = draft.items.map((it, i) => `
+    <div class="itemrow">
+      <label class="f wide">プラン<select data-plan="${i}">${planOptions(it.planId)}</select></label>
+      ${it.quote ? `<label class="f">定価<input value="個別見積り" disabled></label>` : `<label class="f">定価${it.billing === "月額" ? "（1ヶ月）" : "（総額）"}・${esc(it.tax || "税別")}<input type="number" data-k="listPrice" data-i="${i}" value="${esc(it.listPrice)}"></label>`}
+      <label class="f">${it.quote ? `見積もり金額${it.billing === "月額" ? "（1ヶ月）" : ""}` : "実際の契約単価"}<input type="number" data-k="price" data-i="${i}" value="${esc(it.price)}" ${it.quote ? `placeholder="見積書の金額"` : ""}></label>
+      <label class="f">${it.billing === "分割" ? "分割回数" : it.billing === "一括" ? "回数" : "月数"}<input type="number" min="1" data-k="count" data-i="${i}" value="${esc(it.billing === "一括" ? 1 : it.count)}" ${it.billing === "一括" ? "disabled" : ""}></label>
+      <label class="f">原価${it.billing === "月額" ? "（1ヶ月）" : "（総額）"}<input type="number" data-k="cost" data-i="${i}" value="${esc(it.cost)}"></label>
+      <div class="row" style="gap:6px"><span class="diff" id="diff${i}"></span><button type="button" class="sm" data-rm="${i}" aria-label="この行を消す">消す</button></div>
+    </div>`).join("");
+  draft.items.forEach((_, i) => drawItemDiff(i));
+}
+function drawItemDiff(i){
+  const it = draft.items[i], el = $("#diff" + i); if (!el) return;
+  const d = itemList(it) - itemTotal(it);
+  el.className = "diff" + (d > 0 ? " minus" : "");
+  el.textContent = !it.planId ? "" : it.quote ? "見積もり" : (d > 0 ? `▲${yen(d)}` : d < 0 ? `+${yen(-d)}` : "定価どおり");
+}
+function draftTotals(){
+  const items = draft.items.filter(i => i.planId);
+  return { items, total: items.reduce((a, i) => a + itemTotal(i), 0), listTotal: items.reduce((a, i) => a + itemList(i), 0), costTotal: items.reduce((a, i) => a + itemCost(i), 0) };
+}
+function drawPreview(){
+  const t0 = draftTotals();
+  if (!t0.items.length){ $("#preview").innerHTML = `<p class="empty">プランを選ぶと、ここに入金スケジュールが出ます。</p>`; return; }
+  const rows = buildSchedule(draft);
+  const flags = contractFlags({ ...draft, ...t0 }, []);
+  const n = cTotals({ items: t0.items });
+  const t = { items: t0.items, total: n.total, listTotal: n.list, costTotal: n.cost };
+  const rules = t.items.map(it => `${esc(it.planName)}：${it.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(it.invOff))}に請求、請求から${offTxt(Number(it.payOff))}に入金`).join("<br>");
+  $("#preview").innerHTML = `
+    <div class="sum">
+      <div><span class="small muted">営業上の契約額（税別）</span><b>${yen(t.total)}</b></div>
+      <div><span class="small muted">定価合計（税別）</span><b>${yen(t.listTotal)}</b></div>
+      <div><span class="small muted">入金の合計（税込）</span><b>${yen(rows.reduce((a, r) => a + toGross(r.amount, r.tax), 0))}</b></div>
+      <div><span class="small muted">値引き</span><b style="color:${t.listTotal > t.total ? "var(--bad)" : "inherit"}">${t.listTotal > t.total ? "▲" + yen(t.listTotal - t.total) : "なし"}</b></div>
+      <div><span class="small muted">粗利</span><b>${yen(t.total - t.costTotal)}</b></div>
+    </div>
+    ${flags.length ? `<div>${flagPills(flags)} <span class="small muted">イレギュラーの印がつきます${t.listTotal > t.total && !draft.discountReason ? "。値引きの理由も入れてください" : ""}</span></div>` : ""}
+    <div class="note">${rules}</div>
+    <div class="tbl"><table><thead><tr><th>内容</th><th>売上計上月</th><th>請求月</th><th>入金予定月</th><th class="num">入金額（税込）</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${esc(r.item)} <span class="muted small">${r.seq}/${r.of}</span></td><td>${ymL(r.serviceMonth)}</td><td>${ymL(r.invoiceMonth)}</td><td><b>${ymL(r.dueMonth)}</b></td><td class="num">${yen(toGross(r.amount, r.tax))}</td></tr>`).join("")}</tbody></table></div>`;
+}
+async function saveContract(){
+  const t = draftTotals();
+  if (!draft.customer.trim() || !draft.owner.trim() || !draft.startMonth){ toast("顧客名・担当者・開始月を入れてください"); return; }
+  if (!t.items.length){ toast("プランを1つ以上選んでください"); return; }
+  if (t.items.some(i => !(Number(i.price) > 0))){ toast("金額が0円の行があります。見積もり金額を入れてください"); return; }
+  if (t.listTotal > t.total && !draft.discountReason.trim()){ toast("値引きがあるので、理由を入れてください"); $("#discountReason").focus(); return; }
+  const btn = $("#saveBtn"); btn.disabled = true; btn.textContent = "登録しています…";
+  const now = new Date().toISOString();
+  const items = t.items.map(i => ({ planId: i.planId, planName: i.planName, billing: i.billing, listPrice: Number(i.listPrice)||0, price: Number(i.price)||0, count: i.billing === "一括" ? 1 : Number(i.count)||1, cost: Number(i.cost)||0, base: i.base, invOff: Number(i.invOff)||0, payOff: Number(i.payOff)||0, quote: !!i.quote, tax: i.tax || "税別" }));
+  const c = { contractDate: draft.contractDate, customer: draft.customer.trim(), owner: draft.owner.trim(), startMonth: draft.startMonth, method: draft.method,
+    quoteBase: Number(draft.quoteBase) || 0, discountReason: draft.discountReason.trim(), payIrregular: !!draft.payIrregular, irregularNote: draft.irregularNote.trim(),
+    items, total: t.total, listTotal: t.listTotal, costTotal: t.costTotal, createdAt: now, createdBy: S.meId };
+  try {
+    const ref = db.collection("contracts").doc();
+    await ref.set(c);
+    const rows = buildSchedule(c);
+    await Promise.all(rows.map(r => db.collection("payments").doc().set({ ...r, contractId: ref.id, customer: c.customer, owner: c.owner, method: c.method,
+      status: "予定", history: [{ s: "予定", at: now, by: S.meId }], revConfirmed: false, confirmedDate: null, confirmedAmount: null, manual: "" })));
+    toast(`登録しました（入金予定 ${rows.length}件）`);
+    draft = null; location.hash = "contracts";
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "この内容で登録する";
+    toast(e && e.code === "quota_exceeded" ? "保存できる件数の上限です" : "登録できませんでした。もう一度お試しください");
+  }
+}
+
+// ---------- 月別 ----------
+function viewMonthly(){
+  const cm = curYM();
+  const months = Array.from({ length: 12 }, (_, i) => addM(cm, i - 3));
+  const sumBy = (arr, key, val) => { const o = {}; arr.forEach(x => { const k = key(x); if (k) o[k] = (o[k] || 0) + val(x); }); return o; };
+  const contractM = sumBy(S.contracts, c => (c.contractDate||"").slice(0,7), c => cTotals(c).total);
+  const revPlan = sumBy(S.payments, p => p.serviceMonth, pNet);
+  const revDone = sumBy(S.payments.filter(p => p.revConfirmed), p => p.serviceMonth, pNet);
+  const payPlan = sumBy(S.payments, p => p.dueMonth, pGross);
+  const payDone = sumBy(S.payments.filter(p => p.status === "確定"), p => (p.confirmedDate || p.dueMonth || "").slice(0,7), p => Number(p.confirmedAmount ?? pGross(p)));
+  const max = Math.max(1, ...months.map(m => Math.max(payPlan[m] || 0, payDone[m] || 0)));
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div><h1>月ごとの推移</h1><p class="muted small">営業上の契約額と、会計上の売上計上・入金を月ごとに並べています。数字のずれがひと目で分かります。</p></div>
+    <div class="tbl"><table>
+      <thead><tr><th>月</th><th class="num">新規契約（営業・税別）</th><th class="num">売上計上 予定（税別）</th><th class="num">売上計上 確定（税別）</th><th class="num">入金 予定（税込）</th><th class="num">入金 確定（税込）</th><th>入金の進み</th></tr></thead>
+      <tbody>${months.map(m => `<tr ${m === cm ? `style="background:var(--accent-soft)"` : ""}>
+        <td><b>${ymL(m)}</b>${m === cm ? ` <span class="pill acc">今月</span>` : ""}</td>
+        <td class="num">${contractM[m] ? yen(contractM[m]) : "—"}</td>
+        <td class="num">${revPlan[m] ? yen(revPlan[m]) : "—"}</td>
+        <td class="num">${revDone[m] ? yen(revDone[m]) : "—"}</td>
+        <td class="num">${payPlan[m] ? yen(payPlan[m]) : "—"}</td>
+        <td class="num">${payDone[m] ? yen(payDone[m]) : "—"}</td>
+        <td style="min-width:140px"><div class="bar" style="margin:0;position:relative"><i style="width:${(payPlan[m]||0)/max*100}%;opacity:.3;position:absolute"></i><i style="width:${(payDone[m]||0)/max*100}%;position:absolute"></i></div></td>
+      </tr>`).join("")}</tbody></table></div>
+    <p class="small muted">薄い棒が入金予定、濃い棒が確認済みの入金です。入金確定は経理が確認した日の月で数えます。</p>
+  </div>`;
+}
+
+// ---------- PL（損益） ----------
+const plOpt = { from: null, mode: "all" };
+function payInfo(p){
+  const c = S.contracts.find(x => x.id === p.contractId);
+  const it = c && (c.items || []).find(i => i.planName === p.item);
+  const tot = it ? itemTotal(it) : 0;
+  const cost = it && tot ? itemCost(it) * Number(p.amount) / tot : 0;
+  const pl = it && planById(it.planId);
+  const cat = pl && CATS.includes(pl.category) ? pl.category : "その他";
+  return { cost, cat, noCost: !!it && !(Number(it.cost) > 0) };
+}
+function viewPL(){
+  const cm = curYM();
+  if (!plOpt.from) plOpt.from = addM(cm, -3);
+  const months = Array.from({ length: 12 }, (_, i) => addM(plOpt.from, i));
+  const rows = S.payments.filter(p => plOpt.mode === "all" || p.revConfirmed);
+  const rev = {}, cost = {}, catRev = {};
+  let noCostAmt = 0;
+  rows.forEach(p => {
+    const m = p.serviceMonth; if (!months.includes(m)) return;
+    const inf = payInfo(p);
+    const net = pNet(p);
+    rev[m] = (rev[m] || 0) + net;
+    cost[m] = (cost[m] || 0) + inf.cost;
+    (catRev[inf.cat] ||= {})[m] = (catRev[inf.cat][m] || 0) + net;
+    if (inf.noCost) noCostAmt += net;
+  });
+  const sum = o => months.reduce((a, m) => a + (o[m] || 0), 0);
+  const gp = Object.fromEntries(months.map(m => [m, (rev[m] || 0) - (cost[m] || 0)]));
+  const cell = (v, opt = {}) => `<td class="num" ${opt.b ? `style="font-weight:700"` : ""}>${v ? `<span ${v < 0 ? `style="color:var(--bad)"` : ""}>${yen(v)}</span>` : `<span class="muted">—</span>`}</td>`;
+  const rate = (g, r) => r ? `${Math.round(g / r * 1000) / 10}%` : "—";
+  const cats = CATS.filter(c => catRev[c]);
+  const noCostContracts = S.contracts.filter(c => (c.items || []).some(i => !(Number(i.cost) > 0)));
+  const totRev = sum(rev), totGp = sum(gp);
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div class="row between"><div><h1>損益（PL）</h1><p class="muted small">金額はすべて税別です。売上は「売上計上月」で数えます。原価は契約に入れた原価を、売上と同じ月に割り当てています。</p></div>
+      <div class="row">
+        <label class="f">表示する最初の月<input type="month" id="plFrom" value="${esc(plOpt.from)}"></label>
+        <label class="f">数字の範囲<select id="plMode"><option value="all" ${plOpt.mode === "all" ? "selected" : ""}>見込み（予定＋確定）</option><option value="done" ${plOpt.mode === "done" ? "selected" : ""}>計上確定分だけ</option></select></label>
+      </div></div>
+    ${sampleNote()}
+    <div class="kpis">
+      <div class="kpi"><div class="label">売上高（12ヶ月）</div><div class="value">${yen(totRev)}</div><div class="sub">${ymL(months[0])}〜${ymL(months[11])}</div></div>
+      <div class="kpi"><div class="label">売上原価</div><div class="value">${yen(sum(cost))}</div></div>
+      <div class="kpi"><div class="label">売上総利益（粗利）</div><div class="value">${yen(totGp)}</div><div class="sub">粗利率 ${rate(totGp, totRev)}</div></div>
+    </div>
+    ${noCostContracts.length ? `<div class="banner warn">原価が入っていない契約が${noCostContracts.length}件あります（売上 ${yen(noCostAmt)} 分）。このままだと粗利が実際より大きく出ます。「契約一覧」で契約を開き、原価を入れてください。</div>` : ""}
+    <div class="tbl"><table>
+      <thead><tr><th>科目</th>${months.map(m => `<th class="num" ${m === cm ? `style="background:var(--accent);color:var(--accent-ink)!important"` : ""}>${+m.slice(5)}月${m.slice(5) === "01" || m === months[0] ? `<div class="small">${m.slice(0,4)}</div>` : ""}</th>`).join("")}<th class="num">合計</th></tr></thead>
+      <tbody>
+        <tr><td><b>売上高</b></td>${months.map(m => cell(rev[m], { b: 1 })).join("")}${cell(totRev, { b: 1 })}</tr>
+        ${cats.map(c => `<tr><td class="small muted" style="padding-left:24px">${esc(c)}</td>${months.map(m => cell(catRev[c][m])).join("")}${cell(sum(catRev[c]))}</tr>`).join("")}
+        <tr><td><b>売上原価</b></td>${months.map(m => cell(cost[m])).join("")}${cell(sum(cost))}</tr>
+        <tr style="background:var(--accent-soft)"><td><b>売上総利益（粗利）</b></td>${months.map(m => cell(gp[m], { b: 1 })).join("")}${cell(totGp, { b: 1 })}</tr>
+        <tr><td class="small muted">粗利率</td>${months.map(m => `<td class="num small">${rate(gp[m], rev[m])}</td>`).join("")}<td class="num small"><b>${rate(totGp, totRev)}</b></td></tr>
+      </tbody></table></div>
+    <p class="small muted">このアプリで分かるのは粗利までです。人件費・家賃などの販管費は入っていないので、営業利益は会計ソフトで確認してください。金額はすべて税別です（税込で決まっているプランは÷1.1で税別に直しています）。</p>
+  </div>`;
+  $("#plFrom").onchange = e => { if (e.target.value) { plOpt.from = e.target.value; viewPL(); } };
+  $("#plMode").onchange = e => { plOpt.mode = e.target.value; viewPL(); };
+}
+
+// ---------- プラン ----------
+function viewPlans(){
+  const since = addM(curYM(), -2);
+  const use = {};
+  S.contracts.filter(c => (c.contractDate||"").slice(0,7) >= since).forEach(c => (c.items||[]).forEach(i => use[i.planId] = (use[i.planId] || 0) + 1));
+  const maxUse = Math.max(1, ...Object.values(use));
+  const ci = p => { const i = CATS.indexOf(p.category); return i < 0 ? CATS.length : i; };
+  const list = S.plans.slice().sort((a, b) => (a.status === "旧プラン") - (b.status === "旧プラン") || ci(a) - ci(b) || (Number(b.price) - Number(a.price)));
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div class="row between"><div><h1>料金プラン</h1><p class="muted small">プランごとに「いつ請求して、いつ入金されるか」を決めておきます。旧プランも消さずに残すと、昔の価格からの値引きが分かります。</p></div>
+      ${S.canWrite ? `<button class="primary" id="addPlan">＋ プランを追加</button>` : ""}</div>
+    ${roNote()}${sampleNote()}
+    ${list.length ? `<div class="tbl"><table>
+      <thead><tr><th>プラン名</th><th>分類</th><th>区分</th><th class="num">定価</th><th class="num">回数</th><th class="num">原価</th><th>請求・入金のルール</th><th>状態</th><th>直近3ヶ月の契約</th><th>メモ</th></tr></thead>
+      <tbody>${list.map(p => `<tr class="click" data-plan-edit="${esc(p.id)}">
+        <td><b>${esc(p.name)}</b> ${p.sample ? `<span class="pill">サンプル</span>` : ""}</td><td>${esc(p.category)}</td><td>${esc(p.billing)}</td>
+        <td class="num">${p.quote ? "個別見積り" : `${yen(p.price)}${p.billing === "月額" ? "<span class='small muted'>/月</span>" : ""}<div class="small muted">${esc(p.tax || "税別")}</div>`}</td><td class="num">${p.billing === "一括" ? 1 : esc(p.count)}</td><td class="num">${Number(p.cost) ? yen(p.cost) : `<span class="muted small">未設定</span>`}</td>
+        <td class="small">${p.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(p.invOff))}に請求<br>請求から${offTxt(Number(p.payOff))}に入金</td>
+        <td>${p.status === "旧プラン" ? `<span class="pill">旧プラン</span>` : `<span class="pill done">販売中</span>`}</td>
+        <td><span class="trend" style="width:${(use[p.id]||0)/maxUse*80}px"></span>${use[p.id] || 0}件</td>
+        <td class="small muted" style="white-space:normal;min-width:180px">${esc(p.note)}</td></tr>`).join("")}</tbody></table></div>`
+    : `<div class="panel empty">まだプランがありません。「＋ プランを追加」から登録してください。</div>`}
+  </div>`;
+  const b = $("#addPlan"); if (b) b.onclick = () => openPlan(null);
+}
+function openPlan(id){
+  const p = id ? S.plans.find(x => x.id === id) : { name: "", category: CATS[0], billing: "一括", price: "", count: 1, cost: "", base: "start", invOff: -1, payOff: 0, status: "販売中", note: "", quote: false, tax: "税別" };
+  if (!p) return;
+  const dlg = $("#dlg");
+  const editable = S.canWrite;
+  dlg.innerHTML = `
+  <div class="dlg-head"><h2>${id ? "プランを編集" : "プランを追加"}</h2><button class="sm" data-close>閉じる</button></div>
+  <form class="dlg-body" id="pform">
+    <div class="fgrid">
+      <label class="f">プラン名<input id="pName" value="${esc(p.name)}" required placeholder="例：AIコンサル スタンダード"></label>
+      <label class="f">分類<select id="pCat">${[...CATS, ...(CATS.includes(p.category) ? [] : [p.category])].map(x => `<option ${x === p.category ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+      <label class="f">区分<select id="pBill">${["月額","一括","分割"].map(x => `<option ${x === p.billing ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label class="f">定価（月額なら1ヶ月分、ほかは総額）<input type="number" id="pPrice" value="${esc(p.price)}"></label>
+      <label class="f">税の表示<select id="pTax">${["税別","税込"].map(x => `<option ${x === (p.tax || "税別") ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label class="f">回数（月数・分割回数）<input type="number" min="1" id="pCount" value="${esc(p.count)}"></label>
+      <label class="f">原価（月額なら1ヶ月分）<input type="number" id="pCost" value="${esc(p.cost)}"></label>
+    </div>
+    <div class="panel" style="background:var(--sunk)"><h3 style="font-size:14px;margin-bottom:8px">入金の決まり</h3>
+      <div class="fgrid">
+        <label class="f">基準の月<select id="pBase"><option value="start" ${p.base !== "contract" ? "selected" : ""}>開始月（コンサル開始・納品）</option><option value="contract" ${p.base === "contract" ? "selected" : ""}>契約月</option></select></label>
+        <label class="f">請求する月<select id="pInv">${[-3,-2,-1,0,1,2].map(n => `<option value="${n}" ${n === Number(p.invOff) ? "selected" : ""}>基準の${offTxt(n)}</option>`).join("")}</select></label>
+        <label class="f">入金される月<select id="pPay">${[0,1,2].map(n => `<option value="${n}" ${n === Number(p.payOff) ? "selected" : ""}>請求から${offTxt(n)}</option>`).join("")}</select></label>
+      </div>
+      <p class="small muted" id="pEx" style="margin:8px 0 0"></p>
+    </div>
+    <label class="row small"><input type="checkbox" id="pQuote" ${p.quote ? "checked" : ""}> 定価なし（個別見積り）。契約のときに見積もり金額を入れます</label>
+    <label class="f">状態<select id="pStatus"><option ${p.status !== "旧プラン" ? "selected" : ""}>販売中</option><option ${p.status === "旧プラン" ? "selected" : ""}>旧プラン</option></select></label>
+    <label class="f">メモ（契約書の確認状況など）<input id="pNote" value="${esc(p.note)}"></label>
+    ${editable ? `<div class="dlg-foot">${id ? `<button type="button" class="danger" data-pdel>削除</button>` : ""}<button type="button" data-close>やめる</button><button class="primary" type="submit">保存する</button></div>` : ""}
+  </form>`;
+  const ex = () => {
+    const base = $("#pBase").value, inv = +$("#pInv").value, pay = +$("#pPay").value, bill = $("#pBill").value;
+    const start = "2027-03", con = "2026-12";
+    const b0 = base === "contract" ? con : start;
+    const n = bill === "一括" ? 1 : Math.max(1, +$("#pCount").value || 1);
+    const dues = Array.from({ length: Math.min(n, 3) }, (_, i) => ymL(addM(addM(b0, inv + (bill === "一括" ? 0 : i)), pay))).join("、");
+    $("#pEx").textContent = `例：12月に契約、3月開始なら → 入金予定は ${dues}${n > 3 ? " …" : ""}`;
+  };
+  ["pBase","pInv","pPay","pBill","pCount"].forEach(k => $("#" + k).addEventListener("input", ex)); ex();
+  $("#pform").onsubmit = async e => {
+    e.preventDefault();
+    const data = { name: $("#pName").value.trim(), category: $("#pCat").value, billing: $("#pBill").value, price: Number($("#pPrice").value) || 0,
+      count: $("#pBill").value === "一括" ? 1 : Math.max(1, Number($("#pCount").value) || 1), cost: Number($("#pCost").value) || 0,
+      base: $("#pBase").value, invOff: Number($("#pInv").value), payOff: Number($("#pPay").value), status: $("#pStatus").value, note: $("#pNote").value.trim(),
+      tax: $("#pTax").value, quote: $("#pQuote").checked };
+    if (!data.name){ toast("プラン名を入れてください"); return; }
+    if (!data.quote && !data.price){ toast("定価を入れるか、「個別見積り」にチェックしてください"); return; }
+    try { if (id) await db.doc("plans/" + id).update(data); else await db.collection("plans").add(data); toast("プランを保存しました"); dlg.close(); }
+    catch (err) { toast("保存できませんでした"); }
+  };
+  dlg.onclick = async e => {
+    const t = e.target.closest("button"); if (!t) { if (e.target === dlg) dlg.close(); return; }
+    if (t.hasAttribute("data-close")) dlg.close();
+    else if (t.hasAttribute("data-pdel")){
+      t.outerHTML = `<span class="small" style="color:var(--bad)">消してよいですか？ 使わなくなったプランは「旧プラン」にするのがおすすめです。</span><button type="button" class="danger" data-pdel-yes>削除する</button>`;
+    }
+    else if (t.hasAttribute("data-pdel-yes")){ try { await db.doc("plans/" + id).delete(); toast("プランを削除しました"); dlg.close(); } catch (err) { toast("削除できませんでした"); } }
+  };
+  if (!dlg.open) dlg.showModal();
+}
+
+// ---------- 設定 ----------
+const THEME_KEY = "nyukin-theme";
+function getTheme(){ try { return localStorage.getItem(THEME_KEY) || "auto"; } catch (e) { return "auto"; } }
+function applyTheme(t){
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+}
+applyTheme(getTheme());
+
+function viewSettings(){
+  const th = getTheme();
+  const sc = S.contracts.filter(c => c.sample), sp = S.payments.filter(p => p.sample), spl = S.plans.filter(p => p.sample);
+  const nSample = sc.length + sp.length + spl.length;
+  const opt = (v, l) => `<label class="row" style="gap:6px;cursor:pointer"><input type="radio" name="theme" value="${v}" ${th === v ? "checked" : ""}> ${l}</label>`;
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div><h1>設定</h1><p class="muted small">画面の見た目や、データの整理をここで行います。</p></div>
+    <div class="panel stack">
+      <h2>画面の色</h2>
+      <p class="muted small">このパソコンだけに反映されます。ほかの人の画面は変わりません。</p>
+      <div class="row" style="gap:18px;flex-wrap:wrap">${opt("auto","パソコンの設定に合わせる")}${opt("light","明るい色")}${opt("dark","暗い色")}</div>
+    </div>
+    <div class="panel stack">
+      <h2>サンプルデータ</h2>
+      ${nSample ? `<p>動きを見るためのサンプルが入っています（契約 ${sc.length}件・入金 ${sp.length}件${spl.length ? `・プラン ${spl.length}件` : ""}）。本番のデータを入れ始めたら消してください。</p>
+        ${S.canWrite ? `<div class="row" id="sampleBox"><button type="button" class="danger" id="sampleDel">サンプルデータをすべて消す</button></div>` : `<p class="muted small">消すには編集できる権限が必要です。</p>`}`
+      : `<p class="muted">サンプルデータは入っていません。</p>`}
+    </div>
+    ${window.nkAccount ? `<div class="panel stack" id="acctBox"><h2>ログインと使う人</h2><p class="muted">読み込んでいます…</p></div>` : ""}
+    <div class="panel stack">
+      <h2>データの件数</h2>
+      <p>料金プラン ${S.plans.length}件 ／ 契約 ${S.contracts.length}件 ／ 入金 ${S.payments.length}件</p>
+      <p class="muted small">入金の一覧をExcelで開きたいときは、「入金一覧」画面の「CSVで保存」を使ってください。</p>
+    </div>
+  </div>`;
+  document.querySelectorAll('input[name="theme"]').forEach(r => r.onchange = () => {
+    try { if (r.value === "auto") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, r.value); } catch (e) {}
+    applyTheme(r.value); toast("画面の色を変えました");
+  });
+  if (window.nkAccount) drawAccount();
+  const del = $("#sampleDel");
+  if (del) del.onclick = () => {
+    $("#sampleBox").innerHTML = `<span class="small" style="color:var(--bad)">サンプルの契約・入金をすべて消します。元に戻せません。よろしいですか？</span><button type="button" class="danger" id="sampleYes">消す</button><button type="button" id="sampleNo">やめる</button>`;
+    $("#sampleNo").onclick = () => viewSettings();
+    $("#sampleYes").onclick = async () => {
+      $("#sampleYes").disabled = true;
+      try {
+        for (const p of sp) await db.doc("payments/" + p.id).delete();
+        for (const c of sc) await db.doc("contracts/" + c.id).delete();
+        for (const p of spl) await db.doc("plans/" + p.id).delete();
+        toast("サンプルデータを消しました");
+      } catch (e) { toast("途中で消せませんでした。もう一度お試しください"); }
+    };
+  };
+}
+
+// ---------- ログインと使う人（Vercel 版だけ） ----------
+const ROLE_L = { admin: "管理者", member: "入力できる", viewer: "見るだけ" };
+async function drawAccount(){
+  const A = window.nkAccount, box = $("#acctBox"); if (!A || !box) return;
+  const isAdmin = A.role() === "admin";
+  let users = [];
+  try { users = await A.listUsers(); } catch (e) {}
+  if (!$("#acctBox")) return;
+  box.innerHTML = `<h2>ログインと使う人</h2>
+    <div class="row between" style="flex-wrap:wrap;gap:8px"><span>ログイン中：<b>${esc(A.email())}</b>（${esc(ROLE_L[A.role()] || "")}）</span><button type="button" id="acctOut">ログアウト</button></div>
+    <div class="tbl"><table><thead><tr><th>メールアドレス</th><th>名前</th><th>できること</th>${isAdmin ? "<th></th>" : ""}</tr></thead><tbody>
+      ${users.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.name || "")}</td><td>${esc(ROLE_L[u.role] || u.role)}</td>${isAdmin ? `<td>${u.email === A.email() ? "" : `<button type="button" class="danger" data-urm="${esc(u.email)}">外す</button>`}</td>` : ""}</tr>`).join("")}
+    </tbody></table></div>
+    ${isAdmin ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:end">
+      <label class="stack" style="gap:2px">メールアドレス<input id="uEmail" type="email" placeholder="name@example.com"></label>
+      <label class="stack" style="gap:2px">名前<input id="uName" placeholder="例）経理 山田"></label>
+      <label class="stack" style="gap:2px">できること<select id="uRole"><option value="member">入力できる</option><option value="viewer">見るだけ</option><option value="admin">管理者</option></select></label>
+      <button type="button" class="primary" id="uAdd">＋ 追加</button></div>
+      <p class="muted small">追加した人は、ログイン画面で自分のメールアドレスを入れるとログインできます。</p>` : `<p class="muted small">使う人の追加は管理者が行います。</p>`}`;
+  $("#acctOut").onclick = () => A.signOut();
+  box.querySelectorAll("[data-urm]").forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "本当に外す"; return; }
+    try { await A.removeUser(b.dataset.urm); toast("外しました"); } catch (e) { toast("外せませんでした"); }
+    drawAccount();
+  });
+  const add = $("#uAdd");
+  if (add) add.onclick = async () => {
+    const email = $("#uEmail").value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("メールアドレスを確認してください"); return; }
+    try { await A.addUser(email, $("#uName").value.trim(), $("#uRole").value); toast("追加しました"); } catch (e) { toast("追加できませんでした"); }
+    drawAccount();
+  };
+}
+
+// ---------- 画面全体のクリック ----------
+document.addEventListener("click", e => {
+  if (e.target.closest("dialog")) return;
+  const pay = e.target.closest("[data-pay]"); if (pay){ openPayment(pay.dataset.pay); return; }
+  const con = e.target.closest("[data-contract]"); if (con){ e.preventDefault(); openContract(con.dataset.contract); return; }
+  const pl = e.target.closest("[data-plan-edit]"); if (pl){ openPlan(pl.dataset.planEdit); return; }
+});
+
+// ---------- 起動 ----------
+async function start(){
+  render();
+  const slowT = setTimeout(() => { S.slow = true; if (!allLoaded()) render(); }, 10000);
+  try { [db, user, downloads] = await Promise.all([claude.use("db"), claude.use("user"), claude.use("downloads")]); } catch (e) {}
+  if (!db){ clearTimeout(slowT); render(); return; }
+  if (user){
+    try { S.meId = await user.id(); } catch (e) {}
+    try { const w = await user.can("data.write"); S.canWrite = w !== false; } catch (e) {}
+  }
+  const sub = (name) => db.collection(name).onSnapshot(snap => {
+    S[name] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!snap.metadata.fromCache) S.loaded[name] = true; else if (snap.size) S.loaded[name] = true;
+    if (allLoaded()) clearTimeout(slowT);
+    render();
+  }, err => { S.loaded[name] = true; render(); });
+  sub("plans"); sub("contracts"); sub("payments");
+}
+start();
+})();
+</script>
+
+</body>
+</html>

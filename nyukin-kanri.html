@@ -939,6 +939,7 @@ function viewSettings(){
         ${S.canWrite ? `<div class="row" id="sampleBox"><button type="button" class="danger" id="sampleDel">サンプルデータをすべて消す</button></div>` : `<p class="muted small">消すには編集できる権限が必要です。</p>`}`
       : `<p class="muted">サンプルデータは入っていません。</p>`}
     </div>
+    ${window.nkAccount ? `<div class="panel stack" id="acctBox"><h2>ログインと使う人</h2><p class="muted">読み込んでいます…</p></div>` : ""}
     <div class="panel stack">
       <h2>データの件数</h2>
       <p>料金プラン ${S.plans.length}件 ／ 契約 ${S.contracts.length}件 ／ 入金 ${S.payments.length}件</p>
@@ -949,6 +950,7 @@ function viewSettings(){
     try { if (r.value === "auto") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, r.value); } catch (e) {}
     applyTheme(r.value); toast("画面の色を変えました");
   });
+  if (window.nkAccount) drawAccount();
   const del = $("#sampleDel");
   if (del) del.onclick = () => {
     $("#sampleBox").innerHTML = `<span class="small" style="color:var(--bad)">サンプルの契約・入金をすべて消します。元に戻せません。よろしいですか？</span><button type="button" class="danger" id="sampleYes">消す</button><button type="button" id="sampleNo">やめる</button>`;
@@ -962,6 +964,40 @@ function viewSettings(){
         toast("サンプルデータを消しました");
       } catch (e) { toast("途中で消せませんでした。もう一度お試しください"); }
     };
+  };
+}
+
+// ---------- ログインと使う人（Vercel 版だけ） ----------
+const ROLE_L = { admin: "管理者", member: "入力できる", viewer: "見るだけ" };
+async function drawAccount(){
+  const A = window.nkAccount, box = $("#acctBox"); if (!A || !box) return;
+  const isAdmin = A.role() === "admin";
+  let users = [];
+  try { users = await A.listUsers(); } catch (e) {}
+  if (!$("#acctBox")) return;
+  box.innerHTML = `<h2>ログインと使う人</h2>
+    <div class="row between" style="flex-wrap:wrap;gap:8px"><span>ログイン中：<b>${esc(A.email())}</b>（${esc(ROLE_L[A.role()] || "")}）</span><button type="button" id="acctOut">ログアウト</button></div>
+    <div class="tbl"><table><thead><tr><th>メールアドレス</th><th>名前</th><th>できること</th>${isAdmin ? "<th></th>" : ""}</tr></thead><tbody>
+      ${users.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.name || "")}</td><td>${esc(ROLE_L[u.role] || u.role)}</td>${isAdmin ? `<td>${u.email === A.email() ? "" : `<button type="button" class="danger" data-urm="${esc(u.email)}">外す</button>`}</td>` : ""}</tr>`).join("")}
+    </tbody></table></div>
+    ${isAdmin ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:end">
+      <label class="stack" style="gap:2px">メールアドレス<input id="uEmail" type="email" placeholder="name@example.com"></label>
+      <label class="stack" style="gap:2px">名前<input id="uName" placeholder="例）経理 山田"></label>
+      <label class="stack" style="gap:2px">できること<select id="uRole"><option value="member">入力できる</option><option value="viewer">見るだけ</option><option value="admin">管理者</option></select></label>
+      <button type="button" class="primary" id="uAdd">＋ 追加</button></div>
+      <p class="muted small">追加した人は、ログイン画面で自分のメールアドレスを入れるとログインできます。</p>` : `<p class="muted small">使う人の追加は管理者が行います。</p>`}`;
+  $("#acctOut").onclick = () => A.signOut();
+  box.querySelectorAll("[data-urm]").forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "本当に外す"; return; }
+    try { await A.removeUser(b.dataset.urm); toast("外しました"); } catch (e) { toast("外せませんでした"); }
+    drawAccount();
+  });
+  const add = $("#uAdd");
+  if (add) add.onclick = async () => {
+    const email = $("#uEmail").value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("メールアドレスを確認してください"); return; }
+    try { await A.addUser(email, $("#uName").value.trim(), $("#uRole").value); toast("追加しました"); } catch (e) { toast("追加できませんでした"); }
+    drawAccount();
   };
 }
 
