@@ -126,6 +126,22 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
 .flow{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:12px}
 .flow span{padding:2px 8px;border-radius:6px;background:var(--sunk);color:var(--muted)}
 .flow span.on{background:var(--accent);color:var(--accent-ink)}
+.man details{border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-top:8px}
+.man summary{cursor:pointer;padding:12px 14px;font-weight:700;display:flex;align-items:center;gap:10px;list-style:none}
+.man summary::-webkit-details-marker{display:none}
+.man summary::after{content:"＋";margin-left:auto;color:var(--muted)}
+.man details[open] summary::after{content:"－"}
+.man details[open] summary{border-bottom:1px solid var(--line)}
+.man .mb{padding:12px 16px;font-size:14px;line-height:1.8}
+.man .mb ol,.man .mb ul{margin:4px 0 10px;padding-left:1.4em}
+.man .mb li{margin:2px 0}
+.man .mb h4{margin:12px 0 4px;font-size:13px;color:var(--accent)}
+.man .who{display:inline-block;padding:1px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700;white-space:nowrap}
+.man .where{font-size:12px;color:var(--muted)}
+.man .roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px}
+.man .roles div{background:var(--sunk);border-radius:8px;padding:10px 12px;font-size:13px}
+.man .roles b{display:block;margin-bottom:2px}
+@media print{aside.side,.toast,#manPrint,.no-print{display:none!important}.layout{display:block}.man details{break-inside:avoid}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;z-index:20}
 .trend{display:inline-block;height:6px;border-radius:3px;background:var(--accent);vertical-align:middle;margin-right:6px}
 @media (prefers-reduced-motion:no-preference){.bar>i{transition:width .4s ease}}
@@ -1125,14 +1141,122 @@ function applyTheme(t){
 }
 applyTheme(getTheme());
 
+// ---------- 取扱説明書 ----------
+function manualHTML(){
+  const who = t => `<span class="who">${t}</span>`;
+  const sec = (title, body, open) => `<details ${open ? "open" : ""}><summary>${title}</summary><div class="mb">${body}</div></details>`;
+  return `<section class="panel man" id="manual">
+    <div class="row between" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">取扱説明書（誰が・いつ・何をするか）</h2><button type="button" id="manPrint" onclick="document.querySelectorAll('.man details').forEach(d=>d.open=true);window.print()">印刷する</button></div>
+    <p class="muted small" style="margin:6px 0 0">見出しを押すと開きます。役割の分け方は仮です。実際の担当に合わせて読みかえてください。</p>
+
+    ${sec("① 登場する人（役割）", `
+      <div class="roles">
+        <div><b>営業担当</b>契約を取った人。契約の登録と、契約書・研修日程の入力をする。</div>
+        <div><b>集金担当</b>現金で受け取るときに、お客様からお金を預かる人（営業担当が兼ねることが多い）。</div>
+        <div><b>経理</b>請求書を出し、通帳・カードの入金を確認する人。売上の確定と返金も行う。</div>
+        <div><b>管理者</b>料金プランの管理、使う人の追加、公開設定、サンプルデータの削除をする人。</div>
+        <div><b>終礼の進行役</b>終礼で「今日の状況」を画面に出して、みんなで確認する人。</div>
+      </div>`, true)}
+
+    ${sec("② お金の流れ（入金の状態）", `
+      <p>入金は1回ごとに、次の順番で状態が進みます。<b>状態を進めるボタンを押した人と時刻が、自動で記録されます。</b></p>
+      <h4>振込・カードのとき</h4>
+      <div class="flow"><span>未請求</span>→<span>請求済み・入金待ち</span>→<span>経理が確認済み</span></div>
+      <h4>現金のとき</h4>
+      <div class="flow"><span>未請求</span>→<span>請求済み・入金待ち</span>→<span>担当者が集金した</span>→<span>会社に引き渡した</span>→<span>経理が確認済み</span></div>
+      <p class="where" style="margin-top:8px">「お金の場所」は状態から自動で決まります：お客様 → 担当者の手元 → 会社の金庫 → 口座（確定）</p>`)}
+
+    ${sec(`③ 契約が決まったとき ${who("営業担当")}`, `
+      <ol>
+        <li>左メニューの<b>「契約を登録」</b>を開く。</li>
+        <li>契約日・顧客名・担当者・開始月（研修や納品の月）・支払方法を入れる。</li>
+        <li><b>会社</b>（最適でんき／最適AI）と<b>債権者名義</b>（請求書の宛名）を選ぶ・入れる。</li>
+        <li>プランを選ぶ。定価より安くしたときは<b>実際の契約単価</b>を入れ、<b>値引きの理由</b>も書く。</li>
+        <li>下の「自動で入る内容の確認」で、請求月・入金予定月を確かめて<b>「この内容で登録する」</b>。</li>
+      </ol>
+      <h4>あとで入れるもの（契約一覧 または 入金台帳 → 契約を押す →「台帳の項目」）</h4>
+      <ul>
+        <li>契約書を回収したら <b>契約書回収を「完」</b> にする。</li>
+        <li>研修の日が決まったら <b>スクール開催予定月・研修開始日・研修日程①〜⑥</b> を入れる。</li>
+        <li>入れたら <b>「台帳の項目を保存」</b> を押す。</li>
+      </ul>`)}
+
+    ${sec(`④ 請求書を出したとき ${who("経理")}`, `
+      <ol>
+        <li><b>「入金一覧」</b>で該当の行を押す。</li>
+        <li><b>「請求した」</b>を押す（状態が「請求済み・入金待ち」になる）。</li>
+        <li>「請求・入金の詳細」に<b>請求書発行日</b>と<b>入金予定日</b>を入れて「詳細を保存」。</li>
+      </ol>`)}
+
+    ${sec(`⑤ 現金を受け取ったとき ${who("集金担当")}`, `
+      <ol>
+        <li>お客様から現金を受け取ったら、その日のうちに「入金一覧」で該当の行を押し、<b>「現金を集金した」</b>を押す。</li>
+        <li>会社（金庫）に渡したら<b>「会社に引き渡した」</b>を押す。</li>
+      </ol>
+      <p class="where">集金から3日たっても会社に渡していないと、「今日の状況」に注意として出ます。</p>`)}
+
+    ${sec(`⑥ 入金を確認したとき ${who("経理")}`, `
+      <ol>
+        <li>通帳・カード明細・金庫を確認し、「入金一覧」で該当の行を押す。</li>
+        <li><b>「着金を確認した（経理）」</b>（現金は「受け取りを確認した」）を押す。</li>
+        <li><b>確認した日</b>と<b>実際に入った金額（税込）</b>を入れて「確認済みにする」。振込手数料が引かれていたら、引かれたあとの金額を入れる。</li>
+        <li>「請求・入金の詳細」に<b>入金名義（通帳の表記）</b>と<b>銀行</b>を入れて保存。</li>
+        <li>売上が確定したら<b>「〇月で計上を確定する」</b>を押す。</li>
+      </ol>`)}
+
+    ${sec(`⑦ 毎日の終礼 ${who("終礼の進行役")}${who("全員")}`, `
+      <ol>
+        <li>左メニュー一番上の<b>「今日の状況」</b>を画面に出す。</li>
+        <li><b>今日決まった契約</b>と<b>今日のお金の動き</b>を読み上げる。</li>
+        <li><b>担当者の手元にある現金</b>を確認し、まだ会社に渡していない人は翌日に渡す。</li>
+        <li><b>気をつけること</b>（入金予定を過ぎた・集金後に渡していない・金額が違う）を確認し、誰が対応するか決める。</li>
+      </ol>
+      <p class="where">左メニュー「入金一覧」の赤い数字は入金が遅れている件数、青い数字は経理の確認待ちの件数です。</p>`)}
+
+    ${sec(`⑧ 月末・月初 ${who("経理")}${who("管理者")}`, `
+      <ul>
+        <li><b>入金台帳</b>：会社と対象月を選び、契約書未回収・請求書未発行・期限超過が0件か確認する。必要ならCSVで保存。</li>
+        <li><b>月ごとの推移</b>：入金予定と実際の入金のずれ、「月別入金状況（入金日基準）」を確認する。</li>
+        <li><b>損益（PL）</b>：売上・原価・粗利を確認する。原価が入っていない契約は、契約の詳細で原価を入れて「原価を保存」。</li>
+      </ul>`)}
+
+    ${sec(`⑨ イレギュラーのとき ${who("気づいた人")}${who("経理")}`, `
+      <ul>
+        <li><b>入金の月がずれた</b>：入金一覧で行を押し、「入金月を変える」で月と<b>理由</b>を入れる（理由は必須）。</li>
+        <li><b>解約になった</b>：契約を押し、「台帳の項目」で契約状態を<b>「解約」</b>、解約日を入れて保存。</li>
+        <li><b>返金した</b>：契約を押し、「台帳の項目」に<b>返金金額</b>と<b>返金日</b>を入れて保存（経理）。</li>
+        <li><b>ボタンを押し間違えた</b>：入金の画面で<b>「1つ前に戻す」</b>を押す。</li>
+        <li><b>契約を丸ごと間違えて登録した</b>：契約を押し、一番下の「この契約を削除」（入金予定も一緒に消えます。元に戻せません）。</li>
+      </ul>`)}
+
+    ${sec(`⑩ 管理者がすること ${who("管理者")}`, `
+      <ul>
+        <li><b>料金プラン</b>：新しいプランの追加、価格・請求のルールの変更。売らなくなったプランは消さずに「旧プラン」にする。</li>
+        <li><b>使う人の追加</b>（Vercel版）：「設定 → ログインと使う人」でメールアドレスと、できること（入力できる／見るだけ／管理者）を選んで追加。</li>
+        <li><b>公開設定</b>（Vercel版）：本番のデータを入れる前に「ログインなし公開」をオフにする。</li>
+        <li><b>サンプルデータの削除</b>：本番のデータを入れ始めたら、このページ下の「サンプルデータをすべて消す」。</li>
+      </ul>`)}
+
+    ${sec("⑪ 金額の決まり（税込・税別）", `
+      <ul>
+        <li><b>税込</b>で表示：入金一覧・入金台帳・今日の状況・月ごとの推移の入金</li>
+        <li><b>税別</b>で表示：契約額・損益（PL）・粗利</li>
+        <li>税込で決まっているプラン（セキュリティ診断など）は、PLでは ÷1.1 して税別に直しています。</li>
+      </ul>`)}
+  </section>`;
+}
+
 function viewSettings(){
+  const openMan = [...document.querySelectorAll(".man details")].map(d => d.open);
+  setTimeout(() => { if (openMan.length) document.querySelectorAll(".man details").forEach((d, i) => { d.open = !!openMan[i]; }); }, 0);
   const th = getTheme();
   const sc = S.contracts.filter(c => c.sample), sp = S.payments.filter(p => p.sample), spl = S.plans.filter(p => p.sample);
   const nSample = sc.length + sp.length + spl.length;
   const opt = (v, l) => `<label class="row" style="gap:6px;cursor:pointer"><input type="radio" name="theme" value="${v}" ${th === v ? "checked" : ""}> ${l}</label>`;
   $("#main").innerHTML = `
   <div class="stack">
-    <div><h1>設定</h1><p class="muted small">画面の見た目や、データの整理をここで行います。</p></div>
+    <div><h1>設定</h1><p class="muted small">取扱説明書、画面の見た目、データの整理をここで行います。</p></div>
+    ${manualHTML()}
     <div class="panel stack">
       <h2>画面の色</h2>
       <p class="muted small">このパソコンだけに反映されます。ほかの人の画面は変わりません。</p>
