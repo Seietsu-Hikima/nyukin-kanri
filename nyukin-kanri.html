@@ -81,6 +81,9 @@ tbody tr.click:hover td{background:var(--sunk)}
 .list .item:last-child{border-bottom:none}
 .list .item>div{min-width:0}
 .empty{color:var(--muted);padding:10px 0;font-size:13px}
+.ways{display:grid;gap:6px}.ways .small{margin-top:2px}
+.waysGuide{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.waysGuide>div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.waysGuide p{margin:6px 0 0}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--sunk);color:var(--muted)}
 .pill.cust{background:var(--sunk);color:var(--muted)}
 .pill.hand{background:var(--warn-soft);color:var(--warn)}
@@ -1051,6 +1054,20 @@ function viewPL(){
 }
 
 // ---------- プラン ----------
+// プランごとに「選べる支払い方」と、1月開始の場合の入金日の例を作る
+function payWays(p){
+  const ex = "2027-01", mo = ym => `${Number(ym.slice(5))}月`;
+  const off = (Number(p.invOff) || 0) + (Number(p.payOff) || 0);
+  const n = Math.max(1, Number(p.count) || 1);
+  const head = `<span class="small muted">例：${p.base === "contract" ? "契約" : "開始"}が1月のとき</span>`;
+  const dues = k => Array.from({ length: Math.min(k, 3) }, (_, i) => mo(addM(ex, off + i)) + "末").join("・") + (k > 3 ? "…" : "");
+  if (p.billing === "月額") return `<div class="ways">
+    <div><span class="pill done">毎月払い</span> 毎月1ヶ月分ずつ・${n}回<div class="small">${dues(n)}に入金</div></div>
+    <div><span class="pill">一括払い</span> ${n}ヶ月分をまとめて1回<div class="small">${mo(addM(ex, off))}末に入金</div></div>${head}</div>`;
+  if (p.billing === "分割") return `<div class="ways">
+    <div><span class="pill done">分割払い</span> 総額を${n}回に分けて毎月<div class="small">${dues(n)}に入金</div></div>${head}</div>`;
+  return `<div class="ways"><div><span class="pill done">一括払い</span> 全額を1回で<div class="small">${mo(addM(ex, off))}末に入金</div></div>${head}</div>`;
+}
 function viewPlans(){
   const since = addM(curYM(), -2);
   const use = {};
@@ -1063,12 +1080,21 @@ function viewPlans(){
     <div class="row between"><div><h1>料金プラン</h1><p class="muted small">プランごとに「いつ請求して、いつ入金されるか」を決めておきます。旧プランも消さずに残すと、昔の価格からの値引きが分かります。</p></div>
       ${S.canWrite ? `<button class="primary" id="addPlan">＋ プランを追加</button>` : ""}</div>
     ${roNote()}${sampleNote()}
+    <div class="panel"><h2 style="margin:0 0 8px;font-size:15px">支払い方の種類</h2>
+      <div class="waysGuide">
+        <div><span class="pill done">一括払い</span><p class="small">代金の全額を1回で払う。研修・スクールなど。</p></div>
+        <div><span class="pill done">毎月払い</span><p class="small">月額プランを、使う月の<b>前の月の末</b>に1ヶ月分ずつ払う。<br>例：1〜3月の3ヶ月 → 12月末・1月末・2月末</p></div>
+        <div><span class="pill">月額を一括払い</span><p class="small">月額プランの全期間分を、最初の1回でまとめて払う。<br>例：1〜3月の3ヶ月分 → 12月末に1回</p></div>
+        <div><span class="pill done">分割払い</span><p class="small">総額を決まった回数に分けて、毎月払う。</p></div>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">月額プランは、契約を登録するときに「毎月払い」か「一括払い」かを選べます。</p></div>
     ${list.length ? `<div class="tbl"><table>
-      <thead><tr><th>プラン名</th><th>分類</th><th>区分</th><th class="num">定価</th><th class="num">回数</th><th class="num">原価</th><th>請求・入金のルール</th><th>状態</th><th>直近3ヶ月の契約</th><th>メモ</th></tr></thead>
+      <thead><tr><th>プラン名</th><th>分類</th><th>区分</th><th class="num">定価</th><th class="num">回数</th><th class="num">原価</th><th>選べる支払い方</th><th>請求・入金のルール</th><th>状態</th><th>直近3ヶ月の契約</th><th>メモ</th></tr></thead>
       <tbody>${list.map(p => `<tr class="click" data-plan-edit="${esc(p.id)}">
         <td><b>${esc(p.name)}</b> ${p.sample ? `<span class="pill">サンプル</span>` : ""}</td><td>${esc(p.category)}</td><td>${esc(p.billing)}</td>
         <td class="num">${p.quote ? "個別見積り" : `${yen(p.price)}${p.billing === "月額" ? "<span class='small muted'>/月</span>" : ""}<div class="small muted">${esc(p.tax || "税別")}</div>`}</td><td class="num">${p.billing === "一括" ? 1 : esc(p.count)}</td><td class="num">${Number(p.cost) ? yen(p.cost) : `<span class="muted small">未設定</span>`}</td>
-        <td class="small">${p.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(p.invOff))}に請求<br>請求から${offTxt(Number(p.payOff))}に入金</td>
+        <td style="white-space:normal;min-width:230px">${payWays(p)}</td>
+        <td class="small">${p.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(p.invOff))}に請求<br>請求から${offTxt(Number(p.payOff))}の月末に入金</td>
         <td>${p.status === "旧プラン" ? `<span class="pill">旧プラン</span>` : `<span class="pill done">販売中</span>`}</td>
         <td><span class="trend" style="width:${(use[p.id]||0)/maxUse*80}px"></span>${use[p.id] || 0}件</td>
         <td class="small muted" style="white-space:normal;min-width:180px">${esc(p.note)}</td></tr>`).join("")}</tbody></table></div>`
