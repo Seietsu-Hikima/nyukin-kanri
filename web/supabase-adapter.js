@@ -60,13 +60,16 @@
   // ログインして、使う人として登録済みと確認できたら resolve する
   const ready = new Promise(resolve => {
     let done = false;
+    const wantLogin = new URLSearchParams(location.search).has("login");
+    const isOpen = async () => { try { const { data } = await sb.rpc("open_access"); return data === true; } catch (e) { return false; } };
+    const openUp = () => { role = "open"; done = true; gate.remove(); resolve(); };
     const check = async (s) => {
       if (done) return;
       session = s;
-      if (!s) { showLogin(); return; }
+      if (!s) { if (!wantLogin && await isOpen()) { if (!done) openUp(); return; } showLogin(); return; }
       const { data, error } = await sb.rpc("join_app");
       if (error) { showLogin({ text: "確認できませんでした。もう一度ログインしてください。", err: true }); return; }
-      if (!data) { showNotMember(s.user.email); return; }
+      if (!data) { if (await isOpen()) { openUp(); return; } showNotMember(s.user.email); return; }
       role = data; done = true;
       if (location.hash.includes("access_token")) history.replaceState(null, "", location.pathname);
       gate.remove();
@@ -133,7 +136,7 @@
   // ---------- 使う人・ログイン中の人 ----------
   const user = {
     async id(){ return session && session.user.id; },
-    async can(what){ return what === "data.write" ? (role === "admin" || role === "member") : true; },
+    async can(what){ return what === "data.write" ? (role === "admin" || role === "member" || role === "open") : true; },
     async profiles(ids){
       const { data } = await sb.from("profiles").select("id,name,email").in("id", ids);
       const out = {}; (data || []).forEach(p => out[p.id] = { name: p.name || p.email }); return out;
@@ -144,6 +147,9 @@
     email: () => session && session.user.email,
     role: () => role,
     signOut: () => sb.auth.signOut(),
+    loginUrl: () => location.origin + location.pathname + "?login",
+    async openAccess(){ const { data } = await sb.from("app_settings").select("value").eq("key", "open_access").maybeSingle(); return !!(data && data.value === true); },
+    async setOpenAccess(on){ const { error } = await sb.from("app_settings").update({ value: !!on }).eq("key", "open_access"); fail(error); },
     async listUsers(){ const { data, error } = await sb.from("allowed_users").select("email,name,role").order("added_at"); fail(error); return data; },
     async addUser(email, name, r){ const { error } = await sb.from("allowed_users").upsert({ email: String(email).trim().toLowerCase(), name: name || null, role: r || "member" }); fail(error); },
     async removeUser(email){ const { error } = await sb.from("allowed_users").delete().eq("email", email); fail(error); },

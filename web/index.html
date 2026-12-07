@@ -1187,8 +1187,15 @@ function viewSettings(){
 const ROLE_L = { admin: "管理者", member: "入力できる", viewer: "見るだけ" };
 async function drawAccount(){
   const A = window.nkAccount, box = $("#acctBox"); if (!A || !box) return;
+  if (A.role() === "open"){
+    box.innerHTML = `<h2>ログインと使う人</h2>
+      <p>いまは<b>ログインなしで公開中</b>です。このURLを知っている人は、誰でも見る・入力することができます。</p>
+      <p class="muted small">管理者は <a href="${esc(A.loginUrl())}">こちらからログイン</a> すると、ログインなし公開を止めたり、使う人を管理したりできます。</p>`;
+    return;
+  }
   const isAdmin = A.role() === "admin";
-  let users = [];
+  let users = [], openOn = false;
+  try { openOn = await A.openAccess(); } catch (e) {}
   try { users = await A.listUsers(); } catch (e) {}
   if (!$("#acctBox")) return;
   box.innerHTML = `<h2>ログインと使う人</h2>
@@ -1202,6 +1209,16 @@ async function drawAccount(){
       <label class="stack" style="gap:2px">できること<select id="uRole"><option value="member">入力できる</option><option value="viewer">見るだけ</option><option value="admin">管理者</option></select></label>
       <button type="button" class="primary" id="uAdd">＋ 追加</button></div>
       <p class="muted small">追加した人は、ログイン画面で自分のメールアドレスを入れるとログインできます。</p>` : `<p class="muted small">使う人の追加は管理者が行います。</p>`}`;
+  box.insertAdjacentHTML("beforeend", `<div class="panel stack" style="background:var(--sunk)">
+      <b>ログインなしで公開：${openOn ? `<span class="pill hand">オン（URLを知っている人は誰でも見る・入力できる）</span>` : `<span class="pill done">オフ（登録した人だけ）</span>`}</b>
+      ${isAdmin ? `<div class="row"><button type="button" id="openTgl" class="${openOn ? "danger" : ""}">${openOn ? "ログインなし公開を止める" : "ログインなしで公開する"}</button></div>
+      <p class="muted small" style="margin:0">本番のデータを入れる前に、オフにしてください。</p>` : ""}</div>`);
+  const tg = $("#openTgl");
+  if (tg) tg.onclick = async () => {
+    if (tg.dataset.sure !== "1"){ tg.dataset.sure = "1"; tg.textContent = openOn ? "本当に止める" : "本当に公開する"; return; }
+    try { await A.setOpenAccess(!openOn); toast(openOn ? "ログインなし公開を止めました" : "ログインなしで公開しました"); } catch (e) { toast("変更できませんでした"); }
+    drawAccount();
+  };
   $("#acctOut").onclick = () => A.signOut();
   box.querySelectorAll("[data-urm]").forEach(b => b.onclick = async () => {
     if (b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "本当に外す"; return; }
