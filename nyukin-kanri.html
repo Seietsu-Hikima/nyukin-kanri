@@ -214,6 +214,7 @@ const yen = n => "¥" + Math.round(Number(n) || 0).toLocaleString("ja-JP");
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 const curYM = () => todayISO().slice(0, 7);
 const addM = (ym, n) => { let [y, m] = ym.split("-").map(Number); m += n; y += Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1; return `${y}-${pad(m)}`; };
+const monthEnd = ym => { const [y, m] = ym.split("-").map(Number); return `${ym}-${pad(new Date(y, m, 0).getDate())}`; };
 const ymL = ym => ym ? `${+ym.slice(0,4)}年${+ym.slice(5,7)}月` : "—";
 const dL = iso => iso ? `${+iso.slice(5,7)}/${+iso.slice(8,10)}` : "—";
 const daysSince = iso => iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : 0;
@@ -274,17 +275,20 @@ function buildSchedule(c){
     if (!it.planId) return;
     const base = it.base === "contract" ? cMonth : (c.startMonth || cMonth);
     const invOff = Number(it.invOff) || 0, payOff = Number(it.payOff) || 0;
-    const n = it.billing === "一括" ? 1 : Math.max(1, Number(it.count) || 1);
+    const lump = it.billing === "月額" && !!it.lump; // 月額のプランを一括で払う
+    const n = it.billing === "一括" || lump ? 1 : Math.max(1, Number(it.count) || 1);
     const total = itemTotal(it);
     for (let i = 0; i < n; i++){
       let amount;
-      if (it.billing === "月額") amount = Number(it.price) || 0;
+      if (lump) amount = total;
+      else if (it.billing === "月額") amount = Number(it.price) || 0;
       else if (it.billing === "分割") { const part = Math.floor(total / n); amount = i < n - 1 ? part : total - part * (n - 1); }
       else amount = total;
       const inv = addM(base, invOff + (it.billing === "一括" ? 0 : i));
-      rows.push({ item: it.planName, seq: i + 1, of: n, tax: it.tax || "税別",
+      const due = addM(inv, payOff);
+      rows.push({ item: it.planName + (lump ? `（一括払い・${Number(it.count) || 1}ヶ月分）` : ""), seq: i + 1, of: n, tax: it.tax || "税別",
         serviceMonth: it.billing === "月額" ? addM(c.startMonth || cMonth, i) : (c.startMonth || cMonth),
-        invoiceMonth: inv, dueMonth: addM(inv, payOff), amount });
+        invoiceMonth: inv, dueMonth: due, dueDate: monthEnd(due), amount });
     }
   });
   return rows;
@@ -539,7 +543,7 @@ async function openPayment(id){
     else if (t.hasAttribute("data-move")){
       const why = $("#mWhy").value.trim();
       if (!why){ $("#mWhy").focus(); toast("変えた理由を入れてください"); return; }
-      await savePay(p.id, { invoiceMonth: $("#mInv").value, dueMonth: $("#mDue").value, manual: why }, "入金月を変更しました");
+      await savePay(p.id, { invoiceMonth: $("#mInv").value, dueMonth: $("#mDue").value, dueDate: $("#mDue").value ? monthEnd($("#mDue").value) : null, manual: why }, "入金月を変更しました");
     }
   };
   if (!dlg.open) dlg.showModal();
@@ -613,7 +617,7 @@ function openContract(id){
     </div>
     <div><h3 style="font-size:14px;margin-bottom:6px">内訳（どのプランから値引きしたか）</h3>
       <div class="tbl"><table><thead><tr><th>プラン</th><th>区分</th><th class="num">定価</th><th class="num">契約単価</th><th class="num">回数</th><th class="num">値引き</th><th class="num">原価${"" }</th></tr></thead>
-      <tbody>${(c.items||[]).map(it => { const d = itemList(it) - itemTotal(it); return `<tr><td>${esc(it.planName)}</td><td>${esc(it.billing)}</td><td class="num">${it.quote ? "個別見積り" : `${yen(it.listPrice)}<span class="small muted">${esc(it.tax || "税別")}</span>`}</td><td class="num">${yen(it.price)}</td><td class="num">${it.billing === "一括" ? 1 : esc(it.count)}</td><td class="num">${d > 0 ? `<span style="color:var(--bad)">▲${yen(d)}</span>` : "—"}</td><td class="num">${S.canWrite ? `<input type="number" class="costIn" data-ci="${(c.items||[]).indexOf(it)}" value="${esc(it.cost)}" style="width:110px" aria-label="原価">` : (Number(it.cost) ? yen(it.cost) : "未設定")}<div class="small muted">${it.billing === "月額" ? "1ヶ月分" : "総額"}</div></td></tr>`; }).join("")}</tbody></table></div>
+      <tbody>${(c.items||[]).map(it => { const d = itemList(it) - itemTotal(it); return `<tr><td>${esc(it.planName)}</td><td>${esc(it.billing)}${it.lump ? "（一括払い）" : ""}</td><td class="num">${it.quote ? "個別見積り" : `${yen(it.listPrice)}<span class="small muted">${esc(it.tax || "税別")}</span>`}</td><td class="num">${yen(it.price)}</td><td class="num">${it.billing === "一括" ? 1 : esc(it.count)}</td><td class="num">${d > 0 ? `<span style="color:var(--bad)">▲${yen(d)}</span>` : "—"}</td><td class="num">${S.canWrite ? `<input type="number" class="costIn" data-ci="${(c.items||[]).indexOf(it)}" value="${esc(it.cost)}" style="width:110px" aria-label="原価">` : (Number(it.cost) ? yen(it.cost) : "未設定")}<div class="small muted">${it.billing === "月額" ? "1ヶ月分" : "総額"}</div></td></tr>`; }).join("")}</tbody></table></div>
       ${S.canWrite ? `<div class="row" style="justify-content:flex-end;margin-top:8px"><span class="small muted">原価を入れるとPLの粗利に反映されます</span><button data-savecost>原価を保存</button></div>` : ""}</div>
     <div><h3 style="font-size:14px;margin-bottom:6px">入金スケジュール</h3>
       <div class="tbl"><table><thead><tr><th>入金予定月</th><th>内容</th><th class="num">入金額（税込）</th><th>お金の場所</th></tr></thead>
@@ -656,7 +660,7 @@ function blankItem(){ return { planId: "", planName: "", billing: "月額", list
 function applyPlan(it, pid){
   const p = planById(pid);
   if (!p){ Object.assign(it, blankItem()); return; }
-  Object.assign(it, { planId: p.id, planName: p.name, billing: p.billing, listPrice: p.quote ? 0 : Number(p.price), price: p.quote ? 0 : Number(p.price), count: Number(p.count) || 1, cost: Number(p.cost) || 0, base: p.base, invOff: Number(p.invOff) || 0, payOff: Number(p.payOff) || 0, quote: !!p.quote, tax: p.tax || "税別" });
+  Object.assign(it, { planId: p.id, planName: p.name, billing: p.billing, listPrice: p.quote ? 0 : Number(p.price), price: p.quote ? 0 : Number(p.price), count: Number(p.count) || 1, cost: Number(p.cost) || 0, base: p.base, invOff: Number(p.invOff) || 0, payOff: Number(p.payOff) || 0, quote: !!p.quote, tax: p.tax || "税別", lump: false });
 }
 const CATS = ["最適スクール（AI研修）","最適開発（受託開発）","最適プロダクト","最適顧問（AI顧問）","FDE（現場伴走）","最適セキュリティ","最適社員","その他"];
 const priceTxt = p => p.quote ? "個別見積り" : `${yen(p.price)}（${p.tax || "税別"}）`;
@@ -731,7 +735,8 @@ function refreshFormPlans(){ /* プランが他の人に更新されても入力
 function drawItems(){
   $("#items").innerHTML = draft.items.map((it, i) => `
     <div class="itemrow">
-      <label class="f wide">プラン<select data-plan="${i}">${planOptions(it.planId)}</select></label>
+      <div class="stack" style="gap:6px;min-width:0"><label class="f wide">プラン<select data-plan="${i}">${planOptions(it.planId)}</select></label>
+        ${it.planId && it.billing === "月額" ? `<label class="f">支払い方<select data-k="lump" data-i="${i}"><option value="" ${it.lump ? "" : "selected"}>毎月払い（月ごとに請求・入金）</option><option value="1" ${it.lump ? "selected" : ""}>一括払い（全期間分を1回で）</option></select></label>` : ""}</div>
       ${it.quote ? `<label class="f">定価<input value="個別見積り" disabled></label>` : `<label class="f">定価${it.billing === "月額" ? "（1ヶ月）" : "（総額）"}・${esc(it.tax || "税別")}<input type="number" data-k="listPrice" data-i="${i}" value="${esc(it.listPrice)}"></label>`}
       <label class="f">${it.quote ? `見積もり金額${it.billing === "月額" ? "（1ヶ月）" : ""}` : "実際の契約単価"}<input type="number" data-k="price" data-i="${i}" value="${esc(it.price)}" ${it.quote ? `placeholder="見積書の金額"` : ""}></label>
       <label class="f">${it.billing === "分割" ? "分割回数" : it.billing === "一括" ? "回数" : "月数"}<input type="number" min="1" data-k="count" data-i="${i}" value="${esc(it.billing === "一括" ? 1 : it.count)}" ${it.billing === "一括" ? "disabled" : ""}></label>
@@ -757,7 +762,7 @@ function drawPreview(){
   const flags = contractFlags({ ...draft, ...t0 }, []);
   const n = cTotals({ items: t0.items });
   const t = { items: t0.items, total: n.total, listTotal: n.list, costTotal: n.cost };
-  const rules = t.items.map(it => `${esc(it.planName)}：${it.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(it.invOff))}に請求、請求から${offTxt(Number(it.payOff))}に入金`).join("<br>");
+  const rules = t.items.map(it => `${esc(it.planName)}${it.lump ? "（一括払い）" : ""}：${it.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(it.invOff))}に請求、請求から${offTxt(Number(it.payOff))}の月末に入金${it.billing === "月額" && !it.lump ? "（毎月くり返し）" : ""}`).join("<br>");
   $("#preview").innerHTML = `
     <div class="sum">
       <div><span class="small muted">営業上の契約額（税別）</span><b>${yen(t.total)}</b></div>
@@ -779,7 +784,7 @@ async function saveContract(){
   if (t.listTotal > t.total && !draft.discountReason.trim()){ toast("値引きがあるので、理由を入れてください"); $("#discountReason").focus(); return; }
   const btn = $("#saveBtn"); btn.disabled = true; btn.textContent = "登録しています…";
   const now = new Date().toISOString();
-  const items = t.items.map(i => ({ planId: i.planId, planName: i.planName, billing: i.billing, listPrice: Number(i.listPrice)||0, price: Number(i.price)||0, count: i.billing === "一括" ? 1 : Number(i.count)||1, cost: Number(i.cost)||0, base: i.base, invOff: Number(i.invOff)||0, payOff: Number(i.payOff)||0, quote: !!i.quote, tax: i.tax || "税別" }));
+  const items = t.items.map(i => ({ planId: i.planId, planName: i.planName, billing: i.billing, listPrice: Number(i.listPrice)||0, price: Number(i.price)||0, count: i.billing === "一括" ? 1 : Number(i.count)||1, cost: Number(i.cost)||0, base: i.base, invOff: Number(i.invOff)||0, payOff: Number(i.payOff)||0, quote: !!i.quote, tax: i.tax || "税別", lump: i.billing === "月額" && !!i.lump }));
   const c = { contractDate: draft.contractDate, customer: draft.customer.trim(), owner: draft.owner.trim(), startMonth: draft.startMonth, method: draft.method,
     quoteBase: Number(draft.quoteBase) || 0, discountReason: draft.discountReason.trim(), payIrregular: !!draft.payIrregular, irregularNote: draft.irregularNote.trim(),
     items, total: t.total, listTotal: t.listTotal, costTotal: t.costTotal, createdAt: now, createdBy: S.meId,
@@ -1172,6 +1177,7 @@ function manualHTML(){
         <li>契約日・顧客名・担当者・開始月（研修や納品の月）・支払方法を入れる。</li>
         <li><b>会社</b>（最適でんき／最適AI）と<b>債権者名義</b>（請求書の宛名）を選ぶ・入れる。</li>
         <li>プランを選ぶ。定価より安くしたときは<b>実際の契約単価</b>を入れ、<b>値引きの理由</b>も書く。</li>
+        <li>AI顧問など毎月のプランは<b>「支払い方」</b>で <b>毎月払い</b> か <b>一括払い</b> を選ぶ。<br><span class="where">例：AI顧問を1月〜3月の3ヶ月（月額）→ 毎月払いなら 12月末・1月末・2月末 の3回、一括払いなら 12月末に3ヶ月分を1回。</span></li>
         <li>下の「自動で入る内容の確認」で、請求月・入金予定月を確かめて<b>「この内容で登録する」</b>。</li>
       </ol>
       <h4>あとで入れるもの（契約一覧 または 入金台帳 → 契約を押す →「台帳の項目」）</h4>
