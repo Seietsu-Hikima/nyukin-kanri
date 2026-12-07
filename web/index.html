@@ -180,6 +180,7 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
     <a href="#shurei" data-r="shurei"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg><span>今日の状況</span></a>
     <div class="side-group">入金</div>
     <a href="#payments" data-r="payments"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9.5h18M7 14.5h4"/></svg><b class="badge bad" id="bLate" hidden></b><b class="badge info" id="bWait" hidden></b></span><span>入金一覧</span></a>
+    <a href="#ledger" data-r="ledger"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></svg><span>入金台帳</span></a>
     <div class="side-group">契約</div>
     <a href="#contracts" data-r="contracts"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg><span>契約一覧</span></a>
     <a href="#new" data-r="new"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>契約を登録</span></a>
@@ -318,7 +319,7 @@ function render(force){
   if (!allLoaded()){ m.innerHTML = `<div class="panel"><p class="muted">${S.slow ? "データにまだつながりません。通信状況を確認してください。" : "データを読み込んでいます…"}</p></div>`; return; }
   updateBadges();
   if (route === "new" && !force && $("#cform")) { refreshFormPlans(); return; }
-  const views = { shurei: viewShurei, payments: viewPayments, contracts: viewContracts, monthly: viewMonthly, pl: viewPL, plans: viewPlans, new: viewNew, settings: viewSettings };
+  const views = { shurei: viewShurei, payments: viewPayments, contracts: viewContracts, monthly: viewMonthly, pl: viewPL, plans: viewPlans, new: viewNew, settings: viewSettings, ledger: viewLedger };
   (views[route] || viewShurei)();
 }
 
@@ -475,7 +476,9 @@ async function openPayment(id){
       <dt>支払方法</dt><dd>${esc(p.method)}</dd>
       <dt>担当</dt><dd>${esc(p.owner)}</dd>
       <dt>請求月</dt><dd>${ymL(p.invoiceMonth)}</dd>
-      <dt>入金予定月</dt><dd>${ymL(p.dueMonth)}</dd>
+      <dt>入金予定月</dt><dd>${ymL(p.dueMonth)}${p.dueDate ? `（予定日 ${esc(p.dueDate)}）` : ""}</dd>
+      ${p.invoiceDate ? `<dt>請求書発行日</dt><dd>${esc(p.invoiceDate)}</dd>` : ""}
+      ${p.payerName || p.bank ? `<dt>入金名義・銀行</dt><dd>${esc(p.payerName || "—")}　${esc(p.bank || "")}</dd>` : ""}
       <dt>売上計上月</dt><dd>${ymL(p.serviceMonth)}（${p.revConfirmed ? "確定" : "予定"}）</dd>
       ${p.status === "確定" ? `<dt>確認日・確認額</dt><dd>${esc(p.confirmedDate || "—")}　${yen(p.confirmedAmount ?? pGross(p))}</dd>` : ""}
       ${p.manual ? `<dt>入金月の変更理由</dt><dd>${esc(p.manual)}</dd>` : ""}
@@ -491,6 +494,14 @@ async function openPayment(id){
         <p class="small muted" style="margin:8px 0">予定額と違うときは、その金額を入れてください。差がある行には印がつきます。</p>
         <div class="dlg-foot"><button data-cancel-confirm>やめる</button><button class="primary" data-do-confirm>確認済みにする</button></div>
       </div>
+      <h3 style="font-size:14px">請求・入金の詳細（台帳の項目）</h3>
+      <div class="fgrid">
+        <label class="f">請求書発行日<input type="date" id="dInv" value="${esc(p.invoiceDate || "")}"></label>
+        <label class="f">入金予定日<input type="date" id="dDue" value="${esc(p.dueDate || "")}"></label>
+        <label class="f">入金名義（通帳の表記）<input id="dPayer" value="${esc(p.payerName || "")}" placeholder="例：ｶ)ﾏﾙﾏﾙ"></label>
+        <label class="f">銀行（入った口座）<input id="dBank" list="bankList" value="${esc(p.bank || "")}" placeholder="例：〇〇銀行"><datalist id="bankList">${[...new Set(S.payments.map(x => x.bank).filter(Boolean))].map(b => `<option value="${esc(b)}">`).join("")}</datalist></label>
+      </div>
+      <div class="row"><button data-savedetail>詳細を保存</button></div>
       <h3 style="font-size:14px">売上計上</h3>
       <div class="row"><button data-rev>${p.revConfirmed ? "計上を「予定」に戻す" : `${ymL(p.serviceMonth)}で計上を確定する`}</button></div>
       <h3 style="font-size:14px">入金月を変える（イレギュラー）</h3>
@@ -518,6 +529,7 @@ async function openPayment(id){
       const prev = flowList[Math.max(0, flowList.indexOf(p.status) - 1)];
       await setStatus(p, prev, p.status === "確定" ? { confirmedDate: null, confirmedAmount: null } : {});
     }
+    else if (t.hasAttribute("data-savedetail")) await savePay(p.id, { invoiceDate: $("#dInv").value || null, dueDate: $("#dDue").value || null, payerName: $("#dPayer").value.trim(), bank: $("#dBank").value.trim() }, "詳細を保存しました");
     else if (t.hasAttribute("data-rev")) await savePay(p.id, { revConfirmed: !p.revConfirmed }, p.revConfirmed ? "計上を予定に戻しました" : "計上を確定しました");
     else if (t.hasAttribute("data-move")){
       const why = $("#mWhy").value.trim();
@@ -547,7 +559,7 @@ function viewContracts(){
     ${list.length ? `<div class="tbl"><table>
       <thead><tr><th>契約日</th><th>顧客</th><th>担当</th><th>内容</th><th>開始月</th><th class="num">定価合計（税別）</th><th class="num">契約額（税別）</th><th class="num">値引き</th><th class="num">粗利</th><th>印</th></tr></thead>
       <tbody>${list.map(c => { const ct = cTotals(c); const disc = ct.list - ct.total; const gp = ct.total - ct.cost; return `<tr class="click" data-contract="${esc(c.id)}">
-        <td>${esc(c.contractDate)}</td><td><b>${esc(c.customer)}</b> ${c.sample ? `<span class="pill">サンプル</span>` : ""}</td><td>${esc(c.owner)}</td>
+        <td>${esc(c.contractDate)}</td><td><b>${esc(c.customer)}</b> ${c.sample ? `<span class="pill">サンプル</span>` : ""}${c.state === "解約" ? ` <span class="pill bad">解約</span>` : ""}<div class="small muted">${esc(c.company || "最適でんき")}</div></td><td>${esc(c.owner)}</td>
         <td>${esc((c.items||[]).map(i => i.planName).join("＋"))}</td><td>${ymL(c.startMonth)}</td>
         <td class="num">${yen(cTotals(c).list)}</td><td class="num"><b>${yen(cTotals(c).total)}</b></td>
         <td class="num">${disc > 0 ? `<span style="color:var(--bad)">▲${yen(disc)}</span>` : "—"}</td>
@@ -567,7 +579,7 @@ function openContract(id){
   <div class="dlg-body">
     <div>${flagPills(contractFlags(c, pays))} ${c.sample ? `<span class="pill">サンプル</span>` : ""}</div>
     <dl class="kv">
-      <dt>契約日</dt><dd>${esc(c.contractDate)}（${esc(c.owner)}）</dd>
+      <dt>契約日</dt><dd>${esc(c.contractDate)}（${esc(c.owner)}）　<span class="pill acc">${esc(c.company || "最適でんき")}</span>${c.state === "解約" ? ` <span class="pill bad">解約 ${esc(c.cancelDate || "")}</span>` : ""}</dd>
       <dt>開始月・納品月</dt><dd>${ymL(c.startMonth)}</dd>
       <dt>支払方法</dt><dd>${esc(c.method)}${c.payIrregular ? "（イレギュラー）" : ""}</dd>
       ${Number(c.quoteBase) ? `<dt>見積もりの元の金額</dt><dd>${yen(c.quoteBase)}</dd>` : ""}
@@ -577,6 +589,23 @@ function openContract(id){
       ${c.discountReason ? `<dt>値引きの理由</dt><dd>${esc(c.discountReason)}</dd>` : ""}
       ${c.irregularNote ? `<dt>特記事項</dt><dd>${esc(c.irregularNote)}</dd>` : ""}
     </dl>
+    <div><h3 style="font-size:14px;margin-bottom:6px">台帳の項目</h3>
+      ${(() => { const td = c.trainingDates || []; const ro = !S.canWrite; const dis = ro ? "disabled" : "";
+        return `<div class="fgrid" id="ldForm">
+        <label class="f">会社<select id="lCo" ${dis}>${COMPANIES.map(x => `<option ${x === (c.company || "最適でんき") ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label class="f">債権者名義（請求書の宛名）<input id="lBill" value="${esc(c.billingName || "")}" placeholder="例：株式会社〇〇" ${dis}></label>
+        <label class="f">契約状態<select id="lState" ${dis}>${["契約中","解約"].map(x => `<option ${x === (c.state || "契約中") ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label class="f">解約日<input type="date" id="lCancel" value="${esc(c.cancelDate || "")}" ${dis}></label>
+        <label class="f">契約書回収<select id="lDoc" ${dis}><option value="0" ${c.docCollected ? "" : "selected"}>未</option><option value="1" ${c.docCollected ? "selected" : ""}>完</option></select></label>
+        <label class="f">スクール開催予定月<input type="month" id="lTMonth" value="${esc(c.trainingMonth || "")}" ${dis}></label>
+        <label class="f">研修開始日<input type="date" id="lTStart" value="${esc(c.trainingStart || "")}" ${dis}></label>
+        ${[0,1,2,3,4,5].map(i => `<label class="f">研修日程${"①②③④⑤⑥"[i]}<input type="date" class="lTD" data-i="${i}" value="${esc(td[i] || "")}" ${dis}></label>`).join("")}
+        <label class="f">返金金額（税込）<input type="number" id="lRefund" value="${esc(c.refundAmount || "")}" placeholder="0" ${dis}></label>
+        <label class="f">返金日<input type="date" id="lRefundDate" value="${esc(c.refundDate || "")}" ${dis}></label>
+      </div>
+      <label class="f" style="margin-top:8px">備考（特記事項）<textarea id="lNote" ${dis}>${esc(c.irregularNote || "")}</textarea></label>
+      ${ro ? "" : `<div class="row" style="justify-content:flex-end;margin-top:8px"><button data-saveledger>台帳の項目を保存</button></div>`}`; })()}
+    </div>
     <div><h3 style="font-size:14px;margin-bottom:6px">内訳（どのプランから値引きしたか）</h3>
       <div class="tbl"><table><thead><tr><th>プラン</th><th>区分</th><th class="num">定価</th><th class="num">契約単価</th><th class="num">回数</th><th class="num">値引き</th><th class="num">原価${"" }</th></tr></thead>
       <tbody>${(c.items||[]).map(it => { const d = itemList(it) - itemTotal(it); return `<tr><td>${esc(it.planName)}</td><td>${esc(it.billing)}</td><td class="num">${it.quote ? "個別見積り" : `${yen(it.listPrice)}<span class="small muted">${esc(it.tax || "税別")}</span>`}</td><td class="num">${yen(it.price)}</td><td class="num">${it.billing === "一括" ? 1 : esc(it.count)}</td><td class="num">${d > 0 ? `<span style="color:var(--bad)">▲${yen(d)}</span>` : "—"}</td><td class="num">${S.canWrite ? `<input type="number" class="costIn" data-ci="${(c.items||[]).indexOf(it)}" value="${esc(it.cost)}" style="width:110px" aria-label="原価">` : (Number(it.cost) ? yen(it.cost) : "未設定")}<div class="small muted">${it.billing === "月額" ? "1ヶ月分" : "総額"}</div></td></tr>`; }).join("")}</tbody></table></div>
@@ -592,6 +621,16 @@ function openContract(id){
     else if (t.dataset.pay) openPayment(t.dataset.pay);
     else if (t.hasAttribute("data-del")) $("#delArea").innerHTML = `<span class="small" style="color:var(--bad)">契約と入金スケジュール${pays.length}件を消します。元に戻せません。</span><button data-del-no>やめる</button><button class="danger" data-del-yes>削除する</button>`;
     else if (t.hasAttribute("data-del-no")) openContract(id);
+    else if (t.hasAttribute("data-saveledger")){
+      const v = id => dlg.querySelector("#" + id).value;
+      const patch = { company: v("lCo"), billingName: v("lBill").trim(), state: v("lState"), cancelDate: v("lCancel") || null, docCollected: v("lDoc") === "1",
+        trainingMonth: v("lTMonth") || null, trainingStart: v("lTStart") || null,
+        trainingDates: [...dlg.querySelectorAll(".lTD")].map(el => el.value || null),
+        refundAmount: Math.max(0, Number(v("lRefund")) || 0), refundDate: v("lRefundDate") || null, irregularNote: v("lNote").trim() };
+      if (patch.state === "解約" && !patch.cancelDate) patch.cancelDate = todayISO();
+      try { await db.doc("contracts/" + id).update(patch); toast("台帳の項目を保存しました"); dlg.close(); }
+      catch (err) { toast("保存できませんでした"); }
+    }
     else if (t.hasAttribute("data-savecost")){
       const items = (c.items || []).map((it, i) => { const el = dlg.querySelector(`.costIn[data-ci="${i}"]`); return { ...it, cost: el ? Math.max(0, Number(el.value) || 0) : it.cost }; });
       const costTotal = items.reduce((a, i) => a + itemCost(i), 0);
@@ -607,7 +646,7 @@ function openContract(id){
 }
 
 // ---------- 契約の登録 ----------
-function newDraft(){ return { contractDate: todayISO(), customer: "", owner: "", startMonth: addM(curYM(), 1), method: "振込", quoteBase: "", discountReason: "", payIrregular: false, irregularNote: "", items: [blankItem()] }; }
+function newDraft(){ return { company: "最適でんき", billingName: "", docCollected: false, trainingMonth: "", trainingStart: "", contractDate: todayISO(), customer: "", owner: "", startMonth: addM(curYM(), 1), method: "振込", quoteBase: "", discountReason: "", payIrregular: false, irregularNote: "", items: [blankItem()] }; }
 function blankItem(){ return { planId: "", planName: "", billing: "月額", listPrice: 0, price: 0, count: 1, cost: 0, base: "start", invOff: 0, payOff: 0 }; }
 function applyPlan(it, pid){
   const p = planById(pid);
@@ -636,7 +675,17 @@ function viewNew(){
         <label class="f">担当者<input id="owner" list="ownerList" value="${esc(draft.owner)}" required placeholder="例：引間"><datalist id="ownerList">${owners().map(o => `<option value="${esc(o)}">`).join("")}</datalist></label>
         <label class="f">開始月（コンサル開始・納品の月）<input type="month" id="startMonth" value="${esc(draft.startMonth)}" required></label>
         <label class="f">支払方法<select id="method">${["振込","現金","カード","その他"].map(m => `<option ${m === draft.method ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+        <label class="f">会社（どちらの売上か）<select id="company">${COMPANIES.map(x => `<option ${x === draft.company ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+        <label class="f">債権者名義（請求書の宛名）<input id="billingName" value="${esc(draft.billingName)}" placeholder="例：株式会社〇〇（顧客名と同じなら空欄）"></label>
       </div>
+      <label class="row small"><input type="checkbox" id="docCollected" ${draft.docCollected ? "checked" : ""}> 契約書を回収済み</label>
+    </section>
+    <section class="panel stack"><h2>研修の予定（スクールのとき）</h2>
+      <div class="fgrid">
+        <label class="f">スクール開催予定月<input type="month" id="trainingMonth" value="${esc(draft.trainingMonth)}"></label>
+        <label class="f">研修開始日<input type="date" id="trainingStart" value="${esc(draft.trainingStart)}"></label>
+      </div>
+      <p class="small muted" style="margin:0">研修日程①〜⑥は、登録したあと契約の詳細（台帳の項目）から入れられます。</p>
     </section>
     <section class="panel stack"><h2>内容（プランごとに分けて入れる）</h2>
       <p class="small muted" style="margin:0">コンサル費とホームページ制作費のように分かれるときは、行を足して別々に入れます。値引きした行に▲が出るので、どのプランから値引きしたかが分かります。</p>
@@ -728,7 +777,9 @@ async function saveContract(){
   const items = t.items.map(i => ({ planId: i.planId, planName: i.planName, billing: i.billing, listPrice: Number(i.listPrice)||0, price: Number(i.price)||0, count: i.billing === "一括" ? 1 : Number(i.count)||1, cost: Number(i.cost)||0, base: i.base, invOff: Number(i.invOff)||0, payOff: Number(i.payOff)||0, quote: !!i.quote, tax: i.tax || "税別" }));
   const c = { contractDate: draft.contractDate, customer: draft.customer.trim(), owner: draft.owner.trim(), startMonth: draft.startMonth, method: draft.method,
     quoteBase: Number(draft.quoteBase) || 0, discountReason: draft.discountReason.trim(), payIrregular: !!draft.payIrregular, irregularNote: draft.irregularNote.trim(),
-    items, total: t.total, listTotal: t.listTotal, costTotal: t.costTotal, createdAt: now, createdBy: S.meId };
+    items, total: t.total, listTotal: t.listTotal, costTotal: t.costTotal, createdAt: now, createdBy: S.meId,
+    company: draft.company || "最適でんき", billingName: (draft.billingName || "").trim() || draft.customer.trim(), state: "契約中", cancelDate: null, docCollected: !!draft.docCollected,
+    trainingMonth: draft.trainingMonth || null, trainingStart: draft.trainingStart || null, trainingDates: [], refundAmount: 0, refundDate: null };
   try {
     const ref = db.collection("contracts").doc();
     await ref.set(c);
@@ -769,7 +820,161 @@ function viewMonthly(){
         <td style="min-width:140px"><div class="bar" style="margin:0;position:relative"><i style="width:${(payPlan[m]||0)/max*100}%;opacity:.3;position:absolute"></i><i style="width:${(payDone[m]||0)/max*100}%;position:absolute"></i></div></td>
       </tr>`).join("")}</tbody></table></div>
     <p class="small muted">薄い棒が入金予定、濃い棒が確認済みの入金です。入金確定は経理が確認した日の月で数えます。</p>
+    <section class="panel stack" id="byPayDate"></section>
   </div>`;
+  drawByPayDate();
+}
+// 月別入金状況（入金日基準）：スプレッドシートの「月別入金」と同じ表
+const mdOpt = { year: null, company: "" };
+function drawByPayDate(){
+  const paid = S.payments.filter(p => p.status === "確定" && p.confirmedDate);
+  const years = [...new Set([...paid.map(p => p.confirmedDate.slice(0, 4)), curYM().slice(0, 4)])].sort();
+  if (!mdOpt.year) mdOpt.year = curYM().slice(0, 4);
+  const coOf = p => { const c = S.contracts.find(x => x.id === p.contractId); return (c && c.company) || "最適でんき"; };
+  const rows = Array.from({ length: 12 }, (_, i) => {
+    const ym = `${mdOpt.year}-${pad(i + 1)}`;
+    const ps = paid.filter(p => p.confirmedDate.slice(0, 7) === ym && (!mdOpt.company || coOf(p) === mdOpt.company));
+    return { ym, amt: ps.reduce((a, p) => a + Number(p.confirmedAmount ?? pGross(p)), 0), n: ps.length };
+  });
+  const tot = rows.reduce((a, r) => ({ amt: a.amt + r.amt, n: a.n + r.n }), { amt: 0, n: 0 });
+  $("#byPayDate").innerHTML = `
+    <h2>月別入金状況（入金日基準）</h2>
+    <p class="small muted" style="margin:0">経理が確認した入金を、実際に入金された日の月で集計します。入金日が空欄のものは含みません。金額は税込です。</p>
+    <div class="filters" style="margin:0">
+      <label class="f">対象年<select id="mdYear">${years.map(y => `<option ${y === mdOpt.year ? "selected" : ""}>${y}</option>`).join("")}</select></label>
+      <label class="f">会社<select id="mdCo"><option value="">最適でんき・最適AIの合計</option>${COMPANIES.map(x => `<option ${x === mdOpt.company ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+    </div>
+    <div class="tbl"><table>
+      <thead><tr><th>入金月</th><th class="num">入金額（円）</th><th class="num">入金件数</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${ymL(r.ym)}</td><td class="num">${yen(r.amt)}</td><td class="num">${r.n}</td></tr>`).join("")}
+        <tr style="background:var(--sunk)"><td><b>合計</b></td><td class="num"><b>${yen(tot.amt)}</b></td><td class="num"><b>${tot.n}</b></td></tr></tbody></table></div>`;
+  $("#mdYear").onchange = e => { mdOpt.year = e.target.value; drawByPayDate(); };
+  $("#mdCo").onchange = e => { mdOpt.company = e.target.value; drawByPayDate(); };
+}
+
+// ---------- 入金台帳（スプレッドシートと同じ形） ----------
+const COMPANIES = ["最適でんき", "最適AI"];
+const ldOpt = { company: "", month: null, basis: "all", q: "" };
+const yenOrDash = n => Number(n) ? yen(n) : "";
+// 契約1件ぶんを、スプレッドシートの1行の形にまとめる
+function ledgerRow(c){
+  const pays = paysOf(c.id);
+  const cancelled = c.state === "解約";
+  const invoiced = pays.filter(p => p.status !== "予定");
+  const paid = pays.filter(p => p.status === "確定");
+  const gross = pays.reduce((a, p) => a + pGross(p), 0);
+  const invAmt = invoiced.reduce((a, p) => a + pGross(p), 0);
+  const paidAmt = paid.reduce((a, p) => a + Number(p.confirmedAmount ?? pGross(p)), 0);
+  const last = (arr, k) => arr.map(p => p[k]).filter(Boolean).sort().pop() || "";
+  const first = (arr, k) => arr.map(p => p[k]).filter(Boolean).sort()[0] || "";
+  const open = pays.filter(p => p.status !== "確定");
+  const invStatus = cancelled ? "-" : !pays.length ? "未発行" : invoiced.length === pays.length ? "発行済" : invoiced.length ? "一部発行" : "未発行";
+  const payStatus = cancelled ? "解約" : !pays.length ? "—" : paid.length === pays.length ? "入金済" : paid.length ? "一部入金" : invoiced.length ? "入金待ち" : "未請求";
+  const revMonths = pays.filter(p => p.revConfirmed).map(p => p.serviceMonth).filter(Boolean).sort();
+  return {
+    c, pays, cancelled, gross, invAmt, paidAmt, invStatus, payStatus,
+    waitAmt: cancelled ? 0 : invoiced.filter(p => p.status !== "確定").reduce((a, p) => a + pGross(p), 0),
+    late: !cancelled && pays.some(isLate),
+    invoiceDate: last(invoiced, "invoiceDate"),
+    dueDate: first(open, "dueDate") || (open.length ? ymL(first(open, "dueMonth")) : ""),
+    paidDate: last(paid, "confirmedDate"),
+    payerName: first(pays, "payerName"),
+    bank: first(pays, "bank"),
+    revMonth: revMonths.length ? revMonths[revMonths.length - 1] : "",
+  };
+}
+function ledgerRows(){
+  return S.contracts
+    .filter(c => !ldOpt.company || (c.company || "最適でんき") === ldOpt.company)
+    .filter(c => ldOpt.basis !== "month" || (c.contractDate || "").slice(0, 7) === ldOpt.month)
+    .filter(c => !ldOpt.q || ((c.customer || "") + (c.billingName || "") + (c.owner || "")).includes(ldOpt.q))
+    .sort((a, b) => (a.contractDate || "").localeCompare(b.contractDate || "") || (a.customer || "").localeCompare(b.customer || "", "ja"))
+    .map(ledgerRow);
+}
+const LD_HEAD = ["No","会社","取引先","債権者名義","担当者","契約締結日","契約月","契約状態","解約日","契約書回収","契約金額（税込）","請求書金額","請求書状況","請求書発行日","入金予定日","回収日（入金日）","入金金額","入金名義","銀行","返金金額","返金日","入金状況（自動）","スクール開催予定月","研修開始日","研修日程①","研修日程②","研修日程③","研修日程④","研修日程⑤","研修日程⑥","備考","売上確定月"];
+function ledgerCells(r, i){
+  const c = r.c, td = c.trainingDates || [];
+  return [i + 1, c.company || "最適でんき", c.customer, c.billingName || "", c.owner, c.contractDate || "", ymL((c.contractDate || "").slice(0, 7)),
+    c.state || "契約中", c.cancelDate || "", c.docCollected ? "完" : "未", r.gross, r.invAmt, r.invStatus, r.invoiceDate, r.dueDate, r.paidDate, r.paidAmt,
+    r.payerName, r.bank, Number(c.refundAmount) || "", c.refundDate || "", r.payStatus, c.trainingMonth ? ymL(c.trainingMonth) : "", c.trainingStart || "",
+    td[0] || "", td[1] || "", td[2] || "", td[3] || "", td[4] || "", td[5] || "", [c.irregularNote, c.discountReason].filter(Boolean).join("／"), r.revMonth ? ymL(r.revMonth) : ""];
+}
+function viewLedger(){
+  if (!ldOpt.month) ldOpt.month = curYM();
+  const months = [...new Set([...S.contracts.map(c => (c.contractDate || "").slice(0, 7)), ...S.contracts.map(c => c.trainingMonth), curYM()].filter(Boolean))].sort();
+  $("#main").innerHTML = `
+  <div class="stack">
+    <div class="row between"><div><h1>入金台帳</h1><p class="muted small">スプレッドシートと同じ形で、1契約1行で並べています。行を押すと契約の詳細と、台帳の項目の編集ができます。</p></div>
+      <button id="ldCsv">CSVで出力</button></div>
+    ${roNote()}${sampleNote()}
+    <div class="filters">
+      <label class="f">会社<select id="ldCo"><option value="">全体</option>${COMPANIES.map(x => `<option>${x}</option>`).join("")}</select></label>
+      <label class="f">対象月<select id="ldMonth">${months.map(m => `<option value="${m}">${ymL(m)}</option>`).join("")}</select></label>
+      <label class="f">集計基準<select id="ldBasis"><option value="all">全体（すべての契約）</option><option value="month">対象月に契約したものだけ</option></select></label>
+      <label class="f">取引先・担当で探す<input id="ldQ" value="${esc(ldOpt.q)}" placeholder="例：〇〇商事"></label>
+    </div>
+    <div id="ldBody"></div>
+  </div>`;
+  $("#ldCo").value = ldOpt.company; $("#ldMonth").value = ldOpt.month; $("#ldBasis").value = ldOpt.basis;
+  $("#ldCo").onchange = e => { ldOpt.company = e.target.value; drawLedger(); };
+  $("#ldMonth").onchange = e => { ldOpt.month = e.target.value; drawLedger(); };
+  $("#ldBasis").onchange = e => { ldOpt.basis = e.target.value; drawLedger(); };
+  $("#ldQ").oninput = e => { ldOpt.q = e.target.value; drawLedger(); };
+  $("#ldCsv").onclick = exportLedgerCSV;
+  drawLedger();
+}
+function drawLedger(){
+  const rows = ledgerRows();
+  const live = rows.filter(r => !r.cancelled);
+  const m = ldOpt.month, next = addM(m, 1);
+  const k = {
+    paid: rows.reduce((a, r) => a + r.paidAmt, 0),
+    wait: rows.reduce((a, r) => a + r.waitAmt, 0),
+    active: live.length,
+    cancel: rows.length - live.length,
+    noDoc: live.filter(r => !r.c.docCollected).length,
+    noInv: live.filter(r => r.invStatus === "未発行" || r.invStatus === "一部発行").length,
+    inv: live.filter(r => r.invStatus === "発行済" || r.invStatus === "一部発行").length,
+    waitN: live.filter(r => r.payStatus === "入金待ち" || r.payStatus === "一部入金").length,
+    late: live.filter(r => r.late).length,
+    paidN: live.filter(r => r.payStatus === "入金済").length,
+    thisM: live.filter(r => r.c.trainingMonth === m).length,
+    nextM: live.filter(r => r.c.trainingMonth === next).length,
+    refundN: rows.filter(r => Number(r.c.refundAmount) > 0).length,
+    refund: rows.reduce((a, r) => a + (Number(r.c.refundAmount) || 0), 0),
+  };
+  const tile = (label, val, sub, cls) => `<div class="kpi ${cls || ""}"><div class="label">${label}</div><div class="value">${val}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  const cell = (v, i) => {
+    const money = [10, 11, 16, 19].includes(i);
+    const txt = money ? yenOrDash(v) : esc(v);
+    if (i === 7 && v === "解約") return `<td><span class="pill bad">解約</span></td>`;
+    if (i === 9) return `<td>${v === "完" ? `<span class="pill done">完</span>` : `<span class="pill">未</span>`}</td>`;
+    if (i === 21) return `<td><span class="pill ${v === "入金済" ? "done" : v === "解約" ? "bad" : v === "入金待ち" || v === "一部入金" ? "hand" : ""}">${esc(v)}</span></td>`;
+    return `<td class="${money ? "num" : ""}" ${i === 30 ? `style="min-width:220px;white-space:normal"` : ""}>${txt}</td>`;
+  };
+  $("#ldBody").innerHTML = `
+    <div class="kpis">
+      ${tile("入金済金額", yen(k.paid), `入金済 ${k.paidN}件`)}
+      ${tile("入金待ち金額", yen(k.wait), `入金待ち ${k.waitN}件`, k.wait ? "hold" : "")}
+      ${tile("契約中 ／ 解約", `${k.active}件`, `解約 ${k.cancel}件`)}
+      ${tile("契約書未回収", `${k.noDoc}件`, "", k.noDoc ? "alert" : "")}
+      ${tile("請求書 未発行 ／ 発行済", `${k.noInv}件`, `発行済 ${k.inv}件`)}
+      ${tile("期限超過", `${k.late}件`, "入金予定を過ぎた未入金", k.late ? "alert" : "")}
+      ${tile(`${+m.slice(5)}月開催 ／ 翌月開催`, `${k.thisM}件`, `翌月（${+next.slice(5)}月） ${k.nextM}件`)}
+      ${tile("返金", yen(k.refund), `${k.refundN}件`, k.refund ? "hold" : "")}
+    </div>
+    <p class="small muted" style="margin:0">金額はすべて税込です。「入金状況」「請求書状況」は入金一覧の状態から自動で決まります。</p>
+    ${rows.length ? `<div class="tbl"><table style="white-space:nowrap">
+      <thead><tr>${LD_HEAD.map((h, i) => `<th class="${[10, 11, 16, 19].includes(i) ? "num" : ""}">${h}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((r, i) => `<tr class="click" data-contract="${esc(r.c.id)}" ${r.cancelled ? `style="opacity:.6"` : ""}>${ledgerCells(r, i).map((v, j) => j === 2 ? `<td><b>${esc(v)}</b> ${r.c.sample ? `<span class="pill">サンプル</span>` : ""}${r.late ? ` <span class="pill bad">遅れ</span>` : ""}</td>` : cell(v, j)).join("")}</tr>`).join("")}</tbody></table></div>`
+    : `<div class="panel empty">条件に合う契約はありません。</div>`}`;
+}
+async function exportLedgerCSV(){
+  const rows = ledgerRows();
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const data = "﻿" + [LD_HEAD.map(q).join(","), ...rows.map((r, i) => ledgerCells(r, i).map(q).join(","))].join("\r\n");
+  if (!downloads){ toast("この画面ではファイルの保存が使えません"); return; }
+  try { await downloads.save({ filename: `入金台帳_${todayISO()}.csv`, data }); } catch (e) { toast("保存しませんでした"); }
 }
 
 // ---------- PL（損益） ----------
