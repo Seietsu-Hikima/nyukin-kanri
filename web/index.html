@@ -232,6 +232,7 @@ const monthEnd = ym => { const [y, m] = ym.split("-").map(Number); return `${ym}
 const ymL = ym => ym ? `${+ym.slice(0,4)}年${+ym.slice(5,7)}月` : "—";
 const dL = iso => iso ? `${+iso.slice(5,7)}/${+iso.slice(8,10)}` : "—";
 const daysSince = iso => iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : 0;
+const planTerms = p => [...new Set((Array.isArray(p.terms) ? p.terms : String(p.terms || "").split(/[,、s]+/)).map(Number).filter(n => n > 0))].sort((a, b) => a - b);
 const offTxt = n => n === 0 ? "同じ月" : n < 0 ? `${-n}ヶ月前` : `${n}ヶ月後`;
 function toast(msg){ const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2400); }
 
@@ -674,7 +675,7 @@ function blankItem(){ return { planId: "", planName: "", billing: "月額", list
 function applyPlan(it, pid){
   const p = planById(pid);
   if (!p){ Object.assign(it, blankItem()); return; }
-  Object.assign(it, { planId: p.id, planName: p.name, billing: p.billing, listPrice: p.quote ? 0 : Number(p.price), price: p.quote ? 0 : Number(p.price), count: Number(p.count) || 1, cost: Number(p.cost) || 0, base: p.base, invOff: Number(p.invOff) || 0, payOff: Number(p.payOff) || 0, quote: !!p.quote, tax: p.tax || "税別", lump: false });
+  Object.assign(it, { planId: p.id, planName: p.name, billing: p.billing, listPrice: p.quote ? 0 : Number(p.price), price: p.quote ? 0 : Number(p.price), count: Number(p.count) || 1, cost: Number(p.cost) || 0, base: p.base, invOff: Number(p.invOff) || 0, payOff: Number(p.payOff) || 0, quote: !!p.quote, tax: p.tax || "税別", lump: false, terms: p.billing === "一括" ? [] : planTerms(p) });
 }
 const CATS = ["最適スクール（AI研修）","最適開発（受託開発）","最適プロダクト","最適顧問（AI顧問）","FDE（現場伴走）","最適セキュリティ","最適社員","その他"];
 const priceTxt = p => p.quote ? "個別見積り" : `${yen(p.price)}（${p.tax || "税別"}）`;
@@ -753,7 +754,9 @@ function drawItems(){
         ${it.planId && it.billing === "月額" ? `<label class="f">支払い方<select data-k="lump" data-i="${i}"><option value="" ${it.lump ? "" : "selected"}>毎月払い（月ごとに請求・入金）</option><option value="1" ${it.lump ? "selected" : ""}>一括払い（全期間分を1回で）</option></select></label>` : ""}</div>
       ${it.quote ? `<label class="f">定価<input value="個別見積り" disabled></label>` : `<label class="f">定価${it.billing === "月額" ? "（1ヶ月）" : "（総額）"}・${esc(it.tax || "税別")}<input type="number" data-k="listPrice" data-i="${i}" value="${esc(it.listPrice)}"></label>`}
       <label class="f">${it.quote ? `見積もり金額${it.billing === "月額" ? "（1ヶ月）" : ""}` : "実際の契約単価"}<input type="number" data-k="price" data-i="${i}" value="${esc(it.price)}" ${it.quote ? `placeholder="見積書の金額"` : ""}></label>
-      <label class="f">${it.billing === "分割" ? "分割回数" : it.billing === "一括" ? "回数" : "月数"}<input type="number" min="1" data-k="count" data-i="${i}" value="${esc(it.billing === "一括" ? 1 : it.count)}" ${it.billing === "一括" ? "disabled" : ""}></label>
+      ${(it.terms || []).length && it.billing !== "一括"
+        ? `<label class="f">${it.billing === "分割" ? "分割回数" : "契約期間"}<select data-k="count" data-i="${i}">${[...new Set([...it.terms, Number(it.count) || 1])].sort((a, b) => a - b).map(n => `<option value="${n}" ${n === (Number(it.count) || 1) ? "selected" : ""}>${n}${it.billing === "分割" ? "回" : "ヶ月"}</option>`).join("")}</select></label>`
+        : `<label class="f">${it.billing === "分割" ? "分割回数" : it.billing === "一括" ? "回数" : "月数"}<input type="number" min="1" data-k="count" data-i="${i}" value="${esc(it.billing === "一括" ? 1 : it.count)}" ${it.billing === "一括" ? "disabled" : ""}></label>`}
       <label class="f">原価${it.billing === "月額" ? "（1ヶ月）" : "（総額）"}<input type="number" data-k="cost" data-i="${i}" value="${esc(it.cost)}"></label>
       <div class="row" style="gap:6px"><span class="diff" id="diff${i}"></span><button type="button" class="sm" data-rm="${i}" aria-label="この行を消す">消す</button></div>
     </div>`).join("");
@@ -1069,8 +1072,8 @@ function viewPL(){
 function payWays(p){
   const ex = "2027-01", mo = ym => `${Number(ym.slice(5))}月`;
   const off = (Number(p.invOff) || 0) + (Number(p.payOff) || 0);
-  const n = Math.max(1, Number(p.count) || 1);
-  const head = `<span class="small muted">例：${p.base === "contract" ? "契約" : "開始"}が1月のとき</span>`;
+  const tm = planTerms(p), n = tm.length ? tm[0] : Math.max(1, Number(p.count) || 1);
+  const head = `<span class="small muted">例：${p.base === "contract" ? "契約" : "開始"}が1月${p.billing !== "一括" ? `・${n}${p.billing === "分割" ? "回" : "ヶ月"}` : ""}のとき</span>`;
   const dues = k => Array.from({ length: Math.min(k, 3) }, (_, i) => mo(addM(ex, off + i)) + "末").join("・") + (k > 3 ? "…" : "");
   if (p.billing === "月額") return `<div class="ways">
     <div><span class="pill done">毎月払い</span> 毎月1ヶ月分ずつ・${n}回<div class="small">${dues(n)}に入金</div></div>
@@ -1078,6 +1081,12 @@ function payWays(p){
   if (p.billing === "分割") return `<div class="ways">
     <div><span class="pill done">分割払い</span> 総額を${n}回に分けて毎月<div class="small">${dues(n)}に入金</div></div>${head}</div>`;
   return `<div class="ways"><div><span class="pill done">一括払い</span> 全額を1回で<div class="small">${mo(addM(ex, off))}末に入金</div></div>${head}</div>`;
+}
+function termsCell(p){
+  if (p.billing === "一括") return `<span class="small">1回</span>`;
+  const u = p.billing === "分割" ? "回" : "ヶ月", tm = planTerms(p);
+  if (!tm.length) return `<span class="pill">${esc(p.count)}${u}</span>`;
+  return `<div class="row" style="gap:4px;flex-wrap:wrap">${tm.map(n => `<span class="pill done">${n}${u}</span>`).join("")}</div><div class="small muted">から選べる</div>`;
 }
 function viewPlans(){
   const since = addM(curYM(), -2);
@@ -1098,12 +1107,12 @@ function viewPlans(){
         <div><span class="pill">月額を一括払い</span><p class="small">月額プランの全期間分を、最初の1回でまとめて払う。<br>例：1〜3月の3ヶ月分 → 12月末に1回</p></div>
         <div><span class="pill done">分割払い</span><p class="small">総額を決まった回数に分けて、毎月払う。</p></div>
       </div>
-      <p class="small muted" style="margin:8px 0 0">月額プランは、契約を登録するときに「毎月払い」か「一括払い」かを選べます。</p></div>
+      <p class="small muted" style="margin:8px 0 0">月額プランは、契約を登録するときに<b>期間</b>（例：3ヶ月・6ヶ月・12ヶ月）と、<b>「毎月払い」か「一括払い」か</b>を選べます。選べる期間は「期間・回数」の列に出ます。</p></div>
     ${list.length ? `<div class="tbl"><table>
-      <thead><tr><th>プラン名</th><th>分類</th><th>区分</th><th class="num">定価</th><th class="num">回数</th><th class="num">原価</th><th>選べる支払い方</th><th>請求・入金のルール</th><th>状態</th><th>直近3ヶ月の契約</th><th>メモ</th></tr></thead>
+      <thead><tr><th>プラン名</th><th>分類</th><th>区分</th><th class="num">定価</th><th>期間・回数</th><th class="num">原価</th><th>選べる支払い方</th><th>請求・入金のルール</th><th>状態</th><th>直近3ヶ月の契約</th><th>メモ</th></tr></thead>
       <tbody>${list.map(p => `<tr class="click" data-plan-edit="${esc(p.id)}">
         <td><b>${esc(p.name)}</b> ${p.sample ? `<span class="pill">サンプル</span>` : ""}</td><td>${esc(p.category)}</td><td>${esc(p.billing)}</td>
-        <td class="num">${p.quote ? "個別見積り" : `${yen(p.price)}${p.billing === "月額" ? "<span class='small muted'>/月</span>" : ""}<div class="small muted">${esc(p.tax || "税別")}</div>`}</td><td class="num">${p.billing === "一括" ? 1 : esc(p.count)}</td><td class="num">${Number(p.cost) ? yen(p.cost) : `<span class="muted small">未設定</span>`}</td>
+        <td class="num">${p.quote ? "個別見積り" : `${yen(p.price)}${p.billing === "月額" ? "<span class='small muted'>/月</span>" : ""}<div class="small muted">${esc(p.tax || "税別")}</div>`}</td><td>${termsCell(p)}</td><td class="num">${Number(p.cost) ? yen(p.cost) : `<span class="muted small">未設定</span>`}</td>
         <td style="white-space:normal;min-width:230px">${payWays(p)}</td>
         <td class="small">${p.base === "contract" ? "契約月" : "開始月"}の${offTxt(Number(p.invOff))}に請求<br>請求から${offTxt(Number(p.payOff))}の月末に入金</td>
         <td>${p.status === "旧プラン" ? `<span class="pill">旧プラン</span>` : `<span class="pill done">販売中</span>`}</td>
@@ -1127,7 +1136,8 @@ function openPlan(id){
       <label class="f">区分<select id="pBill">${["月額","一括","分割"].map(x => `<option ${x === p.billing ? "selected" : ""}>${x}</option>`).join("")}</select></label>
       <label class="f">定価（月額なら1ヶ月分、ほかは総額）<input type="number" id="pPrice" value="${esc(p.price)}"></label>
       <label class="f">税の表示<select id="pTax">${["税別","税込"].map(x => `<option ${x === (p.tax || "税別") ? "selected" : ""}>${x}</option>`).join("")}</select></label>
-      <label class="f">回数（月数・分割回数）<input type="number" min="1" id="pCount" value="${esc(p.count)}"></label>
+      <label class="f">回数（月数・分割回数）の標準<input type="number" min="1" id="pCount" value="${esc(p.count)}"></label>
+      <label class="f">選べる期間・回数（カンマ区切り）<input id="pTerms" value="${esc(planTerms(p).join(","))}" placeholder="例：3,6,12"></label>
       <label class="f">原価（月額なら1ヶ月分）<input type="number" id="pCost" value="${esc(p.cost)}"></label>
     </div>
     <div class="panel" style="background:var(--sunk)"><h3 style="font-size:14px;margin-bottom:8px">入金の決まり</h3>
@@ -1157,7 +1167,7 @@ function openPlan(id){
     const data = { name: $("#pName").value.trim(), category: $("#pCat").value, billing: $("#pBill").value, price: Number($("#pPrice").value) || 0,
       count: $("#pBill").value === "一括" ? 1 : Math.max(1, Number($("#pCount").value) || 1), cost: Number($("#pCost").value) || 0,
       base: $("#pBase").value, invOff: Number($("#pInv").value), payOff: Number($("#pPay").value), status: $("#pStatus").value, note: $("#pNote").value.trim(),
-      tax: $("#pTax").value, quote: $("#pQuote").checked };
+      tax: $("#pTax").value, quote: $("#pQuote").checked, terms: $("#pBill").value === "一括" ? [] : planTerms({ terms: $("#pTerms").value }) };
     if (!data.name){ toast("プラン名を入れてください"); return; }
     if (!data.quote && !data.price){ toast("定価を入れるか、「個別見積り」にチェックしてください"); return; }
     try { if (id) await db.doc("plans/" + id).update(data); else await db.collection("plans").add(data); toast("プランを保存しました"); dlg.close(); }
