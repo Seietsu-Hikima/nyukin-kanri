@@ -164,6 +164,23 @@
     },
   };
 
-  const caps = { db, user, downloads };
+  // ---------- ファイル置き場（契約書のひな形など） ----------
+  // Supabase Storage の非公開の置き場「templates」に保存する。読み書きできる人はデータと同じルール。
+  const BUCKET = "templates";
+  const assets = {
+    raw: true, // claude.ai 版と違い、Word などもそのまま保存できる
+    async upload(blob, opts){
+      const name = (blob && blob.name) || "";
+      const ext = (name.match(/\.[A-Za-z0-9]{1,6}$/) || [""])[0].toLowerCase();
+      const path = newId() + ext;
+      const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: (opts && opts.type) || blob.type || "application/octet-stream", upsert: false });
+      fail(error);
+      return { id: path, url: "", sizeBytes: blob.size, contentType: (opts && opts.type) || blob.type };
+    },
+    async read(id){ const { data, error } = await sb.storage.from(BUCKET).download(id); fail(error); return data; },
+    async delete(id){ const { error } = await sb.storage.from(BUCKET).remove([id]); fail(error); return { deleted: true }; },
+  };
+
+  const caps = { db, user, downloads, assets };
   window.claude = { use: async (name) => { await ready; return caps[name] || null; } };
 })();
