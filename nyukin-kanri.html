@@ -666,7 +666,7 @@ function applyPlan(it, pid){
   if (!p){ Object.assign(it, blankItem()); return; }
   Object.assign(it, { planId: p.id, planName: p.name, billing: p.billing, listPrice: p.quote ? 0 : Number(p.price), price: p.quote ? 0 : Number(p.price), count: Number(p.count) || 1, cost: Number(p.cost) || 0, base: p.base, invOff: Number(p.invOff) || 0, payOff: Number(p.payOff) || 0, quote: !!p.quote, tax: p.tax || "税別", lump: false, terms: p.billing === "一括" ? [] : planTerms(p) });
 }
-const CATS = ["最適スクール（AI研修）","最適開発（受託開発）","最適プロダクト","最適顧問（AI顧問）","FDE（現場伴走）","最適セキュリティ","最適社員","その他"];
+const CATS = ["AIスクール（旧）","AI顧問","FDE","コンサルティング","その他"];
 const priceTxt = p => p.quote ? "個別見積り" : `${yen(p.price)}（${p.tax || "税別"}）`;
 function planOptions(sel){
   const act = S.plans.filter(p => p.status !== "旧プラン"), old = S.plans.filter(p => p.status === "旧プラン");
