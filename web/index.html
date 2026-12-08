@@ -1125,7 +1125,7 @@ function viewPlans(){
     </div>
     ${shown.length ? `<div class="tbl"><table class="plTbl">
       <thead><tr><th style="width:24%">プラン名</th><th class="num">定価</th><th>期間</th><th style="width:22%">選べる支払い方</th><th>請求・入金のルール</th><th>最近の契約</th><th style="width:20%">メモ</th></tr></thead>
-      <tbody>${shown.map(p => `<tr class="click" data-plan-edit="${esc(p.id)}">
+      <tbody>${shown.map(p => p.blank ? `<tr class="click" data-plan-edit="${esc(p.id)}"><td><b>${esc(p.name)}</b></td><td></td><td></td><td></td><td></td><td style="white-space:nowrap">${use[p.id] ? use[p.id] + "件" : ""}</td><td class="small muted">${esc(p.note)}</td></tr>` : `<tr class="click" data-plan-edit="${esc(p.id)}">
         <td><b>${esc(p.name)}</b> ${p.status === "旧プラン" ? `<span class="pill">旧プラン</span>` : ""} ${p.sample ? `<span class="pill">サンプル</span>` : ""}<div class="small muted">${esc(p.category)}・${esc(p.billing)}</div></td>
         <td class="num" style="white-space:nowrap">${p.quote ? "個別見積り" : `${yen(p.price)}${p.billing === "月額" ? "<span class='small muted'>/月</span>" : ""}<div class="small muted">${esc(p.tax || "税別")}</div>`}</td>
         <td>${termsCell(p)}</td>
@@ -1184,7 +1184,7 @@ function openPlan(id){
     const data = { name: $("#pName").value.trim(), category: $("#pCat").value, billing: $("#pBill").value, price: Number($("#pPrice").value) || 0,
       count: $("#pBill").value === "一括" ? 1 : Math.max(1, Number($("#pCount").value) || 1), cost: Number($("#pCost").value) || 0,
       base: $("#pBase").value, invOff: Number($("#pInv").value), payOff: Number($("#pPay").value), status: $("#pStatus").value, note: $("#pNote").value.trim(),
-      tax: $("#pTax").value, quote: $("#pQuote").checked, terms: $("#pBill").value === "一括" ? [] : planTerms({ terms: $("#pTerms").value }) };
+      tax: $("#pTax").value, quote: $("#pQuote").checked, blank: false, terms: $("#pBill").value === "一括" ? [] : planTerms({ terms: $("#pTerms").value }) };
     if (!data.name){ toast("プラン名を入れてください"); return; }
     if (!data.quote && !data.price){ toast("定価を入れるか、「個別見積り」にチェックしてください"); return; }
     try { if (id) await db.doc("plans/" + id).update(data); else await db.collection("plans").add(data); toast("プランを保存しました"); dlg.close(); }
