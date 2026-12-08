@@ -1095,7 +1095,7 @@ function viewPlans(){
   S.contracts.filter(c => (c.contractDate||"").slice(0,7) >= since).forEach(c => (c.items||[]).forEach(i => use[i.planId] = (use[i.planId] || 0) + 1));
   const maxUse = Math.max(1, ...Object.values(use));
   const ci = p => { const i = CATS.indexOf(p.category); return i < 0 ? CATS.length : i; };
-  const list = S.plans.slice().sort((a, b) => (a.status === "旧プラン") - (b.status === "旧プラン") || ci(a) - ci(b) || (Number(b.price) - Number(a.price)));
+  const list = S.plans.slice().sort((a, b) => (a.status === "旧プラン") - (b.status === "旧プラン") || ci(a) - ci(b) || (Number(b.price) - Number(a.price)) || (Number(b.count) - Number(a.count)));
   $("#main").innerHTML = `
   <div class="stack">
     <div class="row between"><div><h1>料金プラン</h1><p class="muted small">プランごとに「いつ請求して、いつ入金されるか」を決めておきます。旧プランも消さずに残すと、昔の価格からの値引きが分かります。</p></div>
