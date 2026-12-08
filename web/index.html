@@ -210,6 +210,7 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
     <div class="side-group">プラン</div>
     <a href="#plans" data-r="plans"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span>料金プラン</span></a>
     <a href="#docs" data-r="docs"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>契約書</span></a>
+    <a href="#invoices" data-r="invoices"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>請求書</span></a>
     <a href="#settings" data-r="settings" class="side-bottom"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>設定</span></a>
   </nav>
 </aside>
@@ -345,7 +346,7 @@ function render(force){
   if (!allLoaded()){ m.innerHTML = `<div class="panel"><p class="muted">${S.slow ? "データにまだつながりません。通信状況を確認してください。" : "データを読み込んでいます…"}</p></div>`; return; }
   updateBadges();
   if (route === "new" && !force && $("#cform")) { refreshFormPlans(); return; }
-  const views = { shurei: viewShurei, payments: viewPayments, contracts: viewContracts, monthly: viewMonthly, pl: viewPL, plans: viewPlans, new: viewNew, settings: viewSettings, ledger: viewLedger, docs: viewDocs };
+  const views = { shurei: viewShurei, payments: viewPayments, contracts: viewContracts, monthly: viewMonthly, pl: viewPL, plans: viewPlans, new: viewNew, settings: viewSettings, ledger: viewLedger, docs: viewDocs, invoices: viewDocs };
   (views[route] || viewShurei)();
 }
 
@@ -1301,7 +1302,7 @@ function manualHTML(){
     ${sec(`⑩ 管理者がすること ${who("管理者")}`, `
       <ul>
         <li><b>料金プラン</b>：新しいプランの追加、価格・請求のルールの変更。売らなくなったプランは消さずに「旧プラン」にする。</li>
-        <li><b>契約書</b>：契約書のひな形（Word・PDF など）を「契約書」の画面に保存する。中身を直したら、新しいファイルを保存して古いものを消す。</li>
+        <li><b>契約書・請求書</b>：ひな形（Word・PDF など）を「契約書」「請求書」の画面に保存する。中身を直したら、新しいファイルを保存して古いものを消す。</li>
         <li><b>使う人の追加</b>（Vercel版）：「設定 → ログインと使う人」でメールアドレスと、できること（入力できる／見るだけ／管理者）を選んで追加。</li>
         <li><b>公開設定</b>（Vercel版）：本番のデータを入れる前に「ログインなし公開」をオフにする。</li>
         <li><b>サンプルデータの削除</b>：本番のデータを入れ始めたら、このページ下の「サンプルデータをすべて消す」。</li>
@@ -1425,7 +1426,13 @@ document.addEventListener("click", e => {
   const pl = e.target.closest("[data-plan-edit]"); if (pl){ openPlan(pl.dataset.planEdit); return; }
 });
 
-// ---------- 契約書のひな形 ----------
+// ---------- 契約書・請求書のひな形（同じ画面を種類だけ変えて使う） ----------
+const DOC_KINDS = {
+  docs: { kind: "contract", title: "契約書", ex: "例：AI顧問 業務委託契約書", note: "例：2026年12月版。第5条の支払条件はプランに合わせて書き換える" },
+  invoices: { kind: "invoice", title: "請求書", ex: "例：AI顧問 請求書（毎月払い用）", note: "例：2026年12月版。振込先と支払期限（月末）を確認済み" },
+};
+const docKind = () => DOC_KINDS[route] || DOC_KINDS.docs;
+const kindOf = t => t.kind || "contract";
 const DOC_EXT = ["docx","pdf","xlsx","pptx","txt","md","csv"];
 const DOC_MIME = { pdf: "application/pdf", txt: "text/plain", md: "text/markdown", csv: "text/csv" };
 const docExt = n => ((String(n || "").match(/\.([A-Za-z0-9]+)$/) || [])[1] || "").toLowerCase();
@@ -1443,24 +1450,25 @@ function targetOptions(sel){
     <optgroup label="分類ごと">${cats.map(c => `<option value="cat:${esc(c)}" ${sel === "cat:" + c ? "selected" : ""}>${esc(c)}</option>`).join("")}</optgroup>
     <optgroup label="プランごと">${sortedPlans().map(p => `<option value="plan:${esc(p.id)}" ${sel === "plan:" + p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>`;
 }
-const docOpt = { target: "" };
+const docOpts = {};
 function viewDocs(){
+  const K = docKind(), docOpt = docOpts[K.kind] ||= { target: "" };
   const canUp = S.canWrite && !!assets;
-  const list = S.templates.slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+  const list = S.templates.filter(t => kindOf(t) === K.kind).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
   const shown = list.filter(t => !docOpt.target || t.target === docOpt.target || (docOpt.target.startsWith("plan:") && (t.target === "all" || t.target === "cat:" + (planById(docOpt.target.slice(5)) || {}).category)));
   $("#main").innerHTML = `
   <div class="stack">
-    <div><h1>契約書</h1><p class="muted small">契約書のひな形（Word・PDF など）をここに保存しておきます。プランごと・分類ごと・全プラン共通のどれかを選んで保存できます。</p></div>
+    <div><h1>${K.title}</h1><p class="muted small">${K.title}のひな形（Word・PDF など）をここに保存しておきます。プランごと・分類ごと・全プラン共通のどれかを選んで保存できます。</p></div>
     ${roNote()}
     ${canUp ? `<form class="panel stack" id="docForm" style="gap:10px">
       <h2 style="margin:0;font-size:15px">ひな形を保存する</h2>
       <div class="fgrid">
-        <label class="f">名前<input id="dName" required placeholder="例：AI顧問 業務委託契約書"></label>
+        <label class="f">名前<input id="dName" required placeholder="${K.ex}"></label>
         <label class="f">どのプラン用か<select id="dTarget">${targetOptions("all")}</select></label>
         <label class="f">ファイル（Word・PDF・Excel など）<input type="file" id="dFile" accept=".${DOC_EXT.join(",.")}"></label>
         <label class="f">または共有リンク（Google ドライブなど）<input id="dLink" placeholder="https://..."></label>
       </div>
-      <label class="f">メモ<input id="dNote" placeholder="例：2026年12月版。第5条の支払条件はプランに合わせて書き換える"></label>
+      <label class="f">メモ<input id="dNote" placeholder="${K.note}"></label>
       <div class="row"><button class="primary" type="submit" id="dSave">保存する</button><span class="small muted">ファイルは1つ20MBまで（claude.ai 版は約15MBまで）</span></div>
     </form>` : `<div class="panel small muted">${S.canWrite ? "この画面ではファイルを保存できません（claude.ai 版は、作った人と編集できる人だけが保存できます）。" : "見るだけの権限のため、保存はできません。"}</div>`}
     <div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
@@ -1468,7 +1476,7 @@ function viewDocs(){
       <span class="small muted">${shown.length}件</span>
     </div>
     ${shown.length ? `<div class="tbl"><table class="plTbl">
-      <thead><tr><th style="width:26%">名前</th><th>どのプラン用か</th><th style="min-width:150px">ファイル</th><th>保存した日</th><th style="width:24%">メモ</th><th></th></tr></thead>
+      <thead><tr><th style="width:26%">名前</th><th style="min-width:120px">どのプラン用か</th><th style="min-width:150px">ファイル</th><th>保存した日</th><th style="width:24%">メモ</th><th></th></tr></thead>
       <tbody>${shown.map(t => `<tr>
         <td><b>${esc(t.name)}</b></td>
         <td class="small">${esc(docTarget(t.target))}</td>
@@ -1494,7 +1502,7 @@ async function saveDoc(){
   if (!name){ toast("名前を入れてください"); return; }
   if (!file && !link){ toast("ファイルを選ぶか、共有リンクを入れてください"); return; }
   if (link && !safeLink(link)){ toast("共有リンクは https:// から始まるものを入れてください"); return; }
-  const doc = { name, target: $("#dTarget").value, note: $("#dNote").value.trim(), link: link || "", updatedAt: new Date().toISOString() };
+  const doc = { kind: docKind().kind, name, target: $("#dTarget").value, note: $("#dNote").value.trim(), link: link || "", updatedAt: new Date().toISOString() };
   const btn = $("#dSave"); btn.disabled = true; btn.textContent = "保存しています…";
   try {
     if (file){
