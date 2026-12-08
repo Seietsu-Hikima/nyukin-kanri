@@ -1086,7 +1086,8 @@ function termsCell(p){
   if (p.billing === "一括") return `<span class="small">1回</span>`;
   const u = p.billing === "分割" ? "回" : "ヶ月", tm = planTerms(p);
   if (!tm.length) return `<span class="pill">${esc(p.count)}${u}</span>`;
-  return `<div class="row" style="gap:4px;flex-wrap:wrap">${tm.map(n => `<span class="pill done">${n}${u}</span>`).join("")}</div><div class="small muted">などから選べる</div>`;
+  if (tm.length === 1) return `<span class="pill done">${tm[0]}${u}</span>${tm[0] === 12 && u === "ヶ月" ? `<div class="small muted">1年契約</div>` : ""}`;
+  return `<div class="row" style="gap:4px;flex-wrap:wrap">${tm.map(n => `<span class="pill done">${n}${u}</span>`).join("")}</div>${tm.length > 1 ? `<div class="small muted">などから選べる</div>` : ""}`;
 }
 function viewPlans(){
   const since = addM(curYM(), -2);
